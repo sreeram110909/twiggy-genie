@@ -1,0 +1,39 @@
+name: Phase 1
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: python -m pytest -q
+      - run: docker build -t twiggy-genie .
+      - name: Check Docker startup, health, authentication, ping and shutdown
+        shell: bash
+        run: |
+          token=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+          export MCP_TOKEN_SHA256=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
+          export MCP_TOKEN_EXPIRES_AT=$(($(date +%s) + 300))
+          export PUBLIC_ORIGIN=http://127.0.0.1:8000
+          docker run -d --name twiggy -p 127.0.0.1:8000:10000 \
+            -e PORT=10000 -e PUBLIC_ORIGIN -e MCP_TOKEN_SHA256 -e MCP_TOKEN_EXPIRES_AT twiggy-genie
+          curl -fsS --retry 6 --retry-connrefused "$PUBLIC_ORIGIN/health" | jq -e '.status == "ok"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PUBLIC_ORIGIN/mcp")" = 401
+          printf 'Authorization: Bearer %s\n' "$token" | curl -fsS "$PUBLIC_ORIGIN/mcp" -H @- \
+            -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ping","arguments":{}}}' \
+            | jq -e '.result.structuredContent == {"message":"pong"}'
+          docker stop twiggy
+          docker logs twiggy 2>&1 | grep 'Application shutdown complete'
