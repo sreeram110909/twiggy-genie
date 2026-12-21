@@ -4,6 +4,9 @@ WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
+COPY alembic.ini ./
+COPY persistence/ ./persistence/
+COPY business_logic/*.py ./business_logic/
 COPY interfaces/*.py ./interfaces/
 
 USER 10001:10001

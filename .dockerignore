@@ -3,3 +3,14 @@
 !requirements.txt
 !interfaces/
 !interfaces/*.py
+!alembic.ini
+!persistence/
+!persistence/*.py
+!persistence/migrations/
+!persistence/migrations/env.py
+!persistence/migrations/versions/
+!persistence/migrations/versions/*.py
+!business_logic/
+!business_logic/*.py
+**/__pycache__/
+**/*.pyc
