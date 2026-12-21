@@ -8,10 +8,45 @@ See [the architecture and release checks](ARCHITECTURE.md).
 
 ## Phase 1 status
 
-The local server exposes `GET /health` and authenticated Streamable HTTP at
-`/mcp`. The temporary `ping` tool is the only tool. Local Inspector and Docker
-CI checks passed. Public Northflank Sandbox verification is pending. See the
-[walkthrough and evidence](docs/PHASE_1.md).
+The [health endpoint](https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/health)
+and [MCP endpoint](https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/mcp)
+are deployed on the Northflank free plan in London. Use Streamable HTTP
+with a bearer token. Only the temporary `ping` tool is available. A plain
+browser request to `/mcp` should receive HTTP 401. There is no home page yet.
+
+Remote Inspector verified both schemas and received `pong` after restart
+and after 305 seconds without test traffic. The development Mac needed
+public DNS. A [GitHub-hosted runner](https://github.com/sreeram110909/twiggy-genie/actions/runs/50879856593)
+reached the service with its normal resolver. See the [walkthrough and
+recorded results](docs/PHASE_1.md#public-deployment-results).
+
+## Check the public service
+
+The following commands require no credentials. Expect HTTP 200 and
+`{"status":"ok"}` on `/health`, then HTTP 401 on `/mcp`.
+
+```sh
+export PUBLIC_ORIGIN=https://p01--twiggy-genie--p6hrmf4qrp8z.code.run
+curl -sS -i "$PUBLIC_ORIGIN/health"
+curl -sS -i -X POST "$PUBLIC_ORIGIN/mcp"
+```
+
+With repository write access and an authenticated GitHub CLI, run the same
+checks from GitHub's network using `gh workflow run ci.yml --ref main`.
+The manual job uses no application credentials. It checks the live URL.
+Pushes and pull requests run the Python tests and local container checks.
+
+For an authenticated walkthrough, keep the public origin and use the current
+operator-issued credential. In zsh, enter it privately with
+`read -rs 'token?Temporary bearer token: '`. Then go straight to
+[the Inspector commands](#verify-using-mcp-inspector). Skip the local server
+start and stop steps. Run `unset token PUBLIC_ORIGIN` when finished.
+
+The public service accepts only its configured credential until expiry.
+Generating a local token does not update the running service. To rotate,
+the operator generates a new token as shown below, updates only its digest
+and expiry in Northflank runtime settings and restarts the service. Keep
+the public HTTPS origin unchanged. Phase 1 has no public token issuer.
 
 ## Run the checks
 
@@ -76,11 +111,11 @@ properties. The output schema requires a string named `message`. The call
 should return `{"message":"pong"}` in `structuredContent` with `isError` false.
 
 Check a wrong token in a subshell. Inspector should exit with an authentication
-error. Stop the local server when finished.
+error. Only stop a server that you started locally.
 
 ```sh
 (token=$(python -c 'import secrets; print(secrets.token_urlsafe(32))'); twiggy_inspect --method tools/list)
-kill "$server_pid"
+if [ -n "${server_pid:-}" ]; then kill "$server_pid"; fi
 unset token MCP_TOKEN_SHA256 MCP_TOKEN_EXPIRES_AT PUBLIC_ORIGIN server_pid
 ```
 
@@ -96,7 +131,7 @@ docker run --rm -d --name twiggy -p 127.0.0.1:8000:10000 \
 ```
 
 Run the same health and Inspector checks. Stop with `docker stop twiggy`.
-See [the deployment checks](docs/PHASE_1.md#public-deployment-checklist) for Northflank Developer Sandbox.
+See [the deployment checks](docs/PHASE_1.md#public-deployment-results) for Northflank Developer Sandbox.
 
 ## AI usage log
 
@@ -112,3 +147,6 @@ See [the deployment checks](docs/PHASE_1.md#public-deployment-checklist) for Nor
 | 21 Dec 2026 | Codex | Repeated setup from clean tracked files, verified the documented Inspector commands and recorded the walkthrough, failures, fixes and remaining public checks. |
 | 22 Dec 2026 | Codex | Reviewed Northflank Sandbox limits and billing, updated hosting instructions and checked the existing explicit origin setting in process. |
 | 22 Dec 2026 | Codex | Checked free regions and resources in the dashboard. Prepared the Docker service form and recorded the owner verification requirement. |
+| 22 Dec 2026 | Codex | Checked the free deployment in Chrome after owner verification. Tested an expired credential, rotated the digest and expiry, then verified both schemas, execution, route behavior, authentication and origin rules with Inspector and curl. |
+| 22 Dec 2026 | Codex | Restarted the service and repeated the checks after readiness and after 305 seconds without test traffic. Investigated local DNS failures using public resolvers without changing device settings. |
+| 22 Dec 2026 | Codex | Added the approved manual GitHub Actions check, verified health and missing-token rejection from GitHub's network, scanned Git history and updated the Phase 1 walkthrough. |

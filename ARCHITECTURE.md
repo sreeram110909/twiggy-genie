@@ -3,7 +3,7 @@
 **India AI Open · Round 2 · AI Engineer · Build**  
 **Design baseline · 21 December 2026 · All schedule times in IST**
 
-> **Status** — The architecture is selected. The dataset observations were checked against the supplied v1 files. The application, public repository, hosting, integrations, benchmarks and live tests remain planned. Examples below describe expected behaviour.
+> **Status** — The Phase 1 diagnostic server is deployed on Northflank. See the [remote checks and DNS limitation](docs/PHASE_1.md#public-deployment-results). The dataset observations were checked against the supplied v1 files. Later features and benchmarks remain planned.
 
 A diner should be able to say “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian” in Genie or another MCP-capable assistant. Twiggy should find a dish that satisfies the entire request, show the payable amount and wait for approval. If a later edit breaks the request, the user should understand why and keep control of the cart.
 
@@ -743,7 +743,7 @@ Use per-scenario evidence and aggregate totals. Distinguish estimated cost from 
 
 ### Hosting decision
 
-**22 December 2026 hosting update.** Target Northflank Developer Sandbox on Northflank Cloud, using free resources only. Prefer Singapore when available. Use one combined service built from the existing Dockerfile. The application still uses one HTTPS origin for FastAPI, embedded MCP and, in later phases, the compiled React app, Genie and simulator. Reserve the database slot for the Phase 2 PostgreSQL work.
+**22 December 2026 hosting update.** The diagnostic service runs on Northflank Developer Sandbox in London. Singapore and Delhi required paid upgrades. The free service uses one combined deployment built from the existing Dockerfile. The application still uses one HTTPS origin for FastAPI, embedded MCP and, in later phases, the compiled React app, Genie and simulator. Reserve the database slot for the Phase 2 PostgreSQL work.
 
 The free plan is for evaluation and advertises always-on compute. The project must remain reachable through 31 January 2027. Verify the actual account limits, memory headroom and service availability. If the free plan cannot meet the gates, evaluate Azure for Students before considering any paid hosting. See the [Phase 1 hosting review](docs/PHASE_1.md#northflank-hosting-review) for constraints and deployment status.
 
@@ -751,15 +751,17 @@ The free plan is for evaluation and advertises always-on compute. The project mu
 
 Prove the transport early. A working local endpoint alone does not establish public compatibility.
 
+The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public HTTPS, the redirect to HTTPS and the hostname accepted by the SDK. The internal forwarded scheme is not visible in these responses. The development Mac needed public DNS. The GitHub runner used its default resolver.
+
 - [ ] Deploy Docker over public HTTPS. Verify the application health route and correct forwarded scheme and hostname.
-- [ ] Expose exactly `/mcp` without a trailing-slash redirect, duplicated mount prefix, HTML fallback or browser login redirect.
-- [ ] Pin the official Python SDK and select Streamable HTTP. Enable `stateless_http=True` for the supported legacy transport path. Newer protocol requests can already be stateless. Keep business state in PostgreSQL regardless of transport behaviour.
-- [ ] Build the SDK HTTP application before accessing its session manager. Manage `mcp.session_manager.run()` in the top-level ASGI lifespan for the SDK version that uses this API. Verify startup and clean shutdown.
-- [ ] Set the actual deployment hostname and appropriate allowed origins. Validate origins when supplied and support legitimate non-browser clients. Keep the SPA catch-all behind API and MCP routing.
-- [ ] Apply bearer authentication to the MCP application itself. FastAPI route dependencies alone do not protect a mounted application.
-- [ ] Use a temporary authenticated diagnostic tool to prove connection, discovery, schema visibility and a real call through MCP Inspector. Use a controlled test credential until Phase 2 supplies evaluation tokens.
-- [ ] Confirm absent, invalid and expired credentials fail.
-- [ ] Exercise the deployed diagnostic endpoint after restart and inactivity.
+- [x] Expose exactly `/mcp` without a trailing-slash redirect, duplicated mount prefix, HTML fallback or browser login redirect.
+- [x] Pin the official Python SDK and select Streamable HTTP. Enable `stateless_http=True` for the supported legacy transport path. Newer protocol requests can already be stateless. Keep business state in PostgreSQL regardless of transport behaviour.
+- [x] Build the SDK HTTP application before accessing its session manager. Manage `mcp.session_manager.run()` in the top-level ASGI lifespan for the SDK version that uses this API. Verify startup and clean shutdown.
+- [x] Set the actual deployment hostname and appropriate allowed origins. Validate origins when supplied and support legitimate non-browser clients. Keep the SPA catch-all behind API and MCP routing.
+- [x] Apply bearer authentication to the MCP application itself. FastAPI route dependencies alone do not protect a mounted application.
+- [x] Use a temporary authenticated diagnostic tool to prove connection, discovery, schema visibility and a real call through MCP Inspector. Use a controlled test credential until Phase 2 supplies evaluation tokens.
+- [x] Confirm absent, invalid and expired credentials fail.
+- [x] Exercise the deployed diagnostic endpoint after restart and inactivity.
 
 ### Recheck the deployed service as features arrive
 

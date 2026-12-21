@@ -1,9 +1,10 @@
 # Phase 1 · Proving the MCP connection
 
-**Updated 22 December 2026 · In progress.** The local server and GitHub Actions
-container checks passed. The public HTTPS checks in section 12 of
-[the architecture](../ARCHITECTURE.md#phase-1-mcp-deployment-gate) are still open.
-There is no verified live endpoint yet.
+**22 December 2026 · Remote Inspector verified.** The public service runs
+on Northflank in London. It exposes [health](https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/health)
+and [authenticated MCP](https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/mcp).
+Inspector discovered and called a single diagnostic tool. Check the
+[deployment evidence and DNS limitation](#public-deployment-results) before a demo.
 
 ## What was built and why
 
@@ -30,7 +31,7 @@ computes from the token to check a match. The server only needs the digest.
 | [.gitignore](../.gitignore) | Excludes local configuration, key files, virtual environments, archives and the supplied dataset directory. |
 | [.dockerignore](../.dockerignore) | Limits the build context to dependencies and the interface module. |
 | [Dockerfile](../Dockerfile) | Packages the Python app and starts Uvicorn as an unprivileged user on the assigned port. |
-| [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Checks dependencies, runs Pytest, builds the image and exercises a running container. |
+| [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Checks dependencies, runs Pytest, builds the image and exercises a running container. A separate manual job checks the live service. |
 | [README.md](../README.md) | Reproducible setup, token generation, Inspector commands, current status and AI usage log. |
 | [ARCHITECTURE.md](../ARCHITECTURE.md) | Original application design. The hosting choice was updated on 22 December. |
 | [docs/PHASE_1.md](PHASE_1.md) | This walkthrough, evidence and remaining checks. |
@@ -43,6 +44,9 @@ empty. Git does not track empty folders. No placeholder implementation is needed
 
 ```text
 MCP Inspector
+   | HTTPS
+   v
+Northflank public port -> container port 8000
    |
    v
 Uvicorn -> FastAPI
@@ -113,7 +117,11 @@ Uvicorn -> FastAPI
 - **CI.** GitHub Actions uses read-only repository permissions and pinned
   checkout and Python setup actions. The container test generates its own
   short-lived token and passes only the digest and expiry to Docker. Its
-  direct HTTP call complements the SDK and Inspector sessions.
+  direct HTTP call complements the SDK and Inspector sessions. The approved
+  manual check uses a fresh GitHub runner, no repository permissions and no
+  app token. It checks the fixed public URL without following redirects.
+  Keeping this separate lets us test the live deployment without making a
+  pull request depend on the current host or sending it a credential.
 
 ## Problems encountered and fixes
 
@@ -126,6 +134,9 @@ Uvicorn -> FastAPI
 | Docker was unavailable on the development Mac. | Built and exercised the container on the GitHub-hosted Linux runner. Local testing used Uvicorn. |
 | [First CI run](https://github.com/sreeram110909/twiggy-genie/actions/runs/50862937501) built the image but the first health probe received a connection reset. | Allowed up to 15 one-second retries during startup. [The rerun](https://github.com/sreeram110909/twiggy-genie/actions/runs/50863175871) saw the initial reset, then passed health, authentication, the tool call and shutdown. |
 | An authenticated request with a blank Origin or a valid Origin followed by an invalid second one returned 200. | Reproduced the failure in the host test. Added a guard before the SDK. Both cases now return 403. A client with no Origin still succeeds. |
+| Northflank required account verification and the nearby regions required upgrades. | The owner handled verification. Used the existing free project in London and confirmed the service showed no accrued costs. |
+| The Mac's default DNS reported that the public hostname did not exist. | Compared three public resolvers, used public DNS for the test processes and repeated the public checks on GitHub's network. The Mac's normal resolver still failed at the last check. |
+| The existing local environment was created with uv, so `python -m pip check` could not find pip in it. | Ran `python3.11 -m pip --python .venv/bin/python check` from the repository root. It reported no broken requirements. `uv pip check --python .venv/bin/python` also confirmed 37 compatible packages. |
 
 ## How to run and verify
 
@@ -146,6 +157,28 @@ input. The two operations to show in the walkthrough are below.
 ```sh
 twiggy_inspect --method tools/list --strict
 twiggy_inspect --method tools/call --tool-name ping
+```
+
+For the deployed service, use the [public test instructions](../README.md#check-the-public-service).
+An operator with GitHub Actions access can run the public check from a
+second network without the test token. The first command starts a run.
+The second lists the latest manual run and its status. Open its link in
+GitHub Actions to see the two HTTP results.
+
+```sh
+gh workflow run ci.yml --ref main
+gh run list --workflow ci.yml --event workflow_dispatch --limit 1
+```
+
+To repeat the restart test, choose **Restart** on the Northflank service,
+wait for the replacement instance to show **1/1 passing** and run both
+Inspector commands. Then leave the test client quiet for the measured
+interval. Call the tool first so a manual health request cannot warm it up.
+
+```sh
+sleep 305
+twiggy_inspect --method tools/call --tool-name ping
+twiggy_inspect --method tools/list --strict
 ```
 
 ### Recorded results
@@ -177,7 +210,7 @@ settings. Both remain unchanged.
 | --- | --- |
 | Service capacity | [Sandbox pricing](https://northflank.com/pricing) advertises always-on compute, up to US$20 per month in included resources, two services, two jobs and one database. Phase 1 needs one combined service. |
 | Project count | The pricing table lists two projects. The signed-in verification form says one free project, matching the [project setup guide](https://northflank.com/docs/v1/application/getting-started/create-a-project). Twiggy uses the existing Default project. |
-| Region | The free team offered London and Council Bluffs. Both Singapore and Delhi required a paid upgrade. London was selected because it is closer to India. Actual network latency still needs measurement. |
+| Region | The free team offered London and Council Bluffs. Both Singapore and Delhi required a paid upgrade. London was selected because it is closer to India. One remote health request took 0.90 seconds after restart. This sample includes network time and is not an agent benchmark. |
 | Service resources | The free form selected one `nf-compute-10` instance with 0.1 shared vCPU, 256 MB RAM and 1 GB ephemeral storage. Autoscaling was unavailable. See the [compute catalog](https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas). The form did not confirm database disk, retention, monthly build or egress allowances. |
 | Billing | [Northflank requires a valid payment method](https://northflank.com/pricing) for verification. Its [card policy](https://northflank.com/docs/v1/application/billing/add-a-card) says paid services trigger charges and replacing the default card requires another method. Only the owner should handle verification. Use the free plan on Northflank Cloud. Do not enable metered billing, paid resources or an external cloud cluster. |
 | Availability | [Northflank describes Sandbox as a test environment](https://northflank.com/docs/v1/application/billing/pricing-on-northflank). Always-on hosting alone cannot guarantee availability through 31 January 2027. Confirm the account remains active and monitor the live service during evaluation. |
@@ -191,47 +224,71 @@ Python client initialized, inspected both schemas and received `pong`. This
 check used HTTPX's in-process transport. It did not exercise external DNS,
 TLS, a Northflank proxy or a remote container.
 
-**Dashboard check on 22 December.** The team was marked Free and its
-GitHub integration was connected. Northflank loaded the root Dockerfile
-from `sreeram110909/twiggy-genie` on `main`. The selected application revision
-[passed GitHub Actions](https://github.com/sreeram110909/twiggy-genie/actions/runs/50871183509).
-The service form was prepared with one public HTTP port on 8000, the
-generated HTTPS origin and a readiness check at `/health`. The initial
-credential is deliberately expired to test rejection before rotation.
-The form explicitly says the service is free and requires the owner to
-verify a card. At this checkpoint the form was unsubmitted and the public
-URL, authentication, restart and inactivity checks were still unverified.
+### Public deployment results
 
-### Public deployment checklist
+The application revision under test was
+[25c30bf](https://github.com/sreeram110909/twiggy-genie/commit/25c30bf6e1796275710e72a866fdbe4adc753526).
+[GitHub Actions](https://github.com/sreeram110909/twiggy-genie/actions/runs/50873304319)
+passed on that revision. All times below are on 22 December 2026, IST.
 
-1. Confirm the Developer Sandbox plan, free capacity and a zero charge in
-   the dashboard. Prefer Singapore if offered. Use a single
-   [combined service](https://northflank.com/docs/v1/application/getting-started/build-and-deploy-your-code)
-   from the passing GitHub revision with the repository root as build context.
-   Keep the Dockerfile and image command unchanged.
-2. Configure a [public HTTP port](https://northflank.com/docs/v1/application/network/configure-ports)
-   manually on internal port 8000. The Dockerfile has no `EXPOSE` directive.
-   Set `PORT=8000` and use an [HTTP readiness check](https://northflank.com/docs/v1/application/observe/configure-health-checks)
-   on `/health`. Keep the original paths and use the generated HTTPS hostname.
-3. Set [runtime variables](https://northflank.com/docs/v1/application/secure/inject-secrets)
-   for `PUBLIC_ORIGIN` (exact HTTPS origin, no slash), `MCP_TOKEN_SHA256`
-   and `MCP_TOKEN_EXPIRES_AT`. Never use build arguments for credentials.
-   The raw bearer stays with the client. Use a controlled short expiry for
-   the expiry test, then rotate to a fresh 24-hour credential.
-4. Check the public HTTPS scheme and hostname, health and the exact `/mcp`
-   path without following redirects. Verify missing, wrong and expired tokens
-   fail. Run the [Inspector commands](../README.md#verify-using-mcp-inspector)
-   with the live origin and matching client token. Check both schemas and
-   the structured response. Repeat after a confirmed restart and a measured
-   period without client traffic. Record the actual interval and results.
+**Configuration.** After owner verification, the
+[combined service](https://northflank.com/docs/v1/application/getting-started/build-and-deploy-your-code)
+built the existing root Dockerfile on `main`. The dashboard showed Free,
+one instance in London and no accrued service costs at inspection time.
+The [public HTTP port](https://northflank.com/docs/v1/application/network/configure-ports)
+maps to port 8000. Northflank handles TLS. The [readiness probe](https://northflank.com/docs/v1/application/observe/configure-health-checks)
+uses `GET /health`. The [runtime settings](https://northflank.com/docs/v1/application/secure/inject-secrets)
+are `PORT=8000`, the exact HTTPS `PUBLIC_ORIGIN`, the test token's SHA-256
+digest and an expiry in UTC Unix seconds. No raw bearer was sent to the
+configuration form. The diagnostic container used about 101 MB of 256 MB
+in a dashboard snapshot. This does not estimate the later agent workload.
+
+| Check | What happened |
+| --- | --- |
+| Expired credential, 00:44 | The initial runtime digest matched the test token and the configured expiry had already passed. HTTP returned 401. Inspector refused discovery with exit code 3. Health remained available. |
+| Rotation, 00:45 | Updated the digest and absolute expiry together. Northflank replaced the instance. The 24-hour diagnostic credential expires on **23 December 2026 at 00:44:17 IST**. The previous token remained invalid. |
+| Exact public routes | HTTP on `/health` returned 301 to the same host and path over HTTPS. HTTPS returned 200 and `{"status":"ok"}`. Requests to `/mcp` required no redirect. Both `/mcp/` and `/mcp/mcp` returned 404 on POST. |
+| Authentication | GET, POST and DELETE without a token returned 401. A wrong random token and the expired token each returned 401 on POST. The server sent the Bearer challenge. Inspector returned `auth_required` and exit code 3 for all three discovery failures. |
+| Remote Inspector, 00:46 | MCP Inspector CLI 2.20.0 on Node 24.24.0 completed strict discovery and execution with exit code 0. Only `ping` appeared. Its input was an object with no declared properties. Output required a string `message`. Structured and text results both held `{"message":"pong"}`, with `isError` false. |
+| Host and Origin | The SDK accepted the exact public hostname. An authenticated request using the service origin returned 200. A different Origin returned 403. Inspector also worked with no Origin. TLS verification stayed enabled. |
+| Explicit restart, 00:46:41 | Northflank recorded a separate restart after the credential rotation. The replacement pod passed readiness and the service returned to 1/1. At 00:48:16 the repeat route, authorization, discovery, call and Origin checks had passed on the replacement. |
+| Inactivity, 00:48:16–00:53:21 | The test client waited 305 seconds. Northflank readiness probes stayed enabled. The first operation was an authenticated Inspector call, with no manual health warm-up. Both text and structured output returned `pong`. Repeat HTTP checks, discovery, a second call and both Origin checks passed by 00:53:37. |
+| [Independent network check](https://github.com/sreeram110909/twiggy-genie/actions/runs/50879856593), 00:53:56 | The manually triggered job used GitHub's normal DNS and TLS validation. GET `/health` returned 200 and exactly `{"status":"ok"}`. POST `/mcp` without a bearer returned 401. This job does not test authenticated tool calls. |
+| [Push checks](https://github.com/sreeram110909/twiggy-genie/actions/runs/50879856098) | The regular CI job passed on `95ef60f`, the workflow-only change. The local suite passed all 16 tests with warnings treated as errors. Gitleaks 8.30.1 found no leaks across the ten commits through this revision. The tracked history contained no dataset archives. |
+| Redeployment, 00:57:50 | Chrome showed `95ef60f` deployed with 1/1 passing. Remote Inspector again rejected all three invalid cases, verified both schemas and returned `pong` with the valid token. Health, route and Origin checks also passed. |
+
+**DNS troubleshooting.** The development Mac's default resolver returned
+`NXDOMAIN` for the generated hostname. Chrome on that network also failed
+to find it. Cloudflare, Google and Quad9 returned the same public address.
+For the remote run, curl used that lookup for this hostname only. Inspector
+used a process-local Node DNS lookup for the same host. Both clients used
+the public HTTPS URL, retained certificate validation and reached Northflank.
+No machine-wide DNS settings changed. The failure occurred before TLS and
+before the application could return an HTTP status.
+
+To reproduce a lookup problem, compare these two answers and try the normal
+[public checks](../README.md#check-the-public-service) on another network.
+Do not paste a bearer into a command line or share the test credential.
+
+```sh
+host=p01--twiggy-genie--p6hrmf4qrp8z.code.run
+dig "$host" A
+dig @1.1.1.1 "$host" A
+ip=$(dig @1.1.1.1 +short "$host" A | tail -1)
+curl -fsS --max-time 20 --resolve "$host:443:$ip" "https://$host/health"
+```
 
 ## Known gaps
 
-Public HTTPS, Northflank proxy behavior, remote Inspector access, restart and
-inactivity still require verification. The loopback test and CI container do
-not settle these checks. A single temporary credential cannot demonstrate
-per-user isolation. User accounts, PostgreSQL and `POST /api/eval/token`
-belong to Phase 2. Phase 4 removes `ping` and exposes the eight commerce tools.
+The external scheme, certificate and host were checked at the public
+boundary. The application does not expose the proxy's internal forwarded
+headers. The scheme seen inside the application remains unverified. On this
+Mac, Chrome may still fail before connecting. Five minutes of client
+inactivity does not establish long-term uptime or exclude unrelated traffic.
+Availability through 31 January 2027 still needs ongoing checks.
+One temporary credential cannot demonstrate per-user isolation.
+User accounts, PostgreSQL and `POST /api/eval/token` belong to Phase 2.
+Phase 4 removes `ping` and exposes the eight commerce tools.
 
 ## Five likely walkthrough questions
 
@@ -255,8 +312,8 @@ the same request to demonstrate the rejection.
 
 **4. How do you know the tool is typed and works outside Python?**
 
-Inspector runs as a separate Node process. It queried the running Uvicorn
-server, displayed both schemas and returned the structured string field.
+Inspector runs as a separate Node process. It called the public HTTPS
+endpoint, displayed both schemas and returned the structured string field.
 I can demonstrate that with `tools/list` followed by `tools/call`.
 
 **5. What actually failed, and how did you fix it?**
