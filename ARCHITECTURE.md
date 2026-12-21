@@ -751,9 +751,9 @@ The free plan is for evaluation and advertises always-on compute. The project mu
 
 Prove the transport early. A working local endpoint alone does not establish public compatibility.
 
-The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public HTTPS, the redirect to HTTPS and the hostname accepted by the SDK. The internal forwarded scheme is not visible in these responses. The development Mac needed public DNS. The GitHub runner used its default resolver.
+The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public HTTPS, the redirect to HTTPS and the hostname accepted by the SDK. Northflank forwarded the HTTPS scheme. FastAPI saw the internal HTTP connection. The development Mac needed public DNS. The GitHub runner used its default resolver.
 
-- [ ] Deploy Docker over public HTTPS. Verify the application health route and correct forwarded scheme and hostname.
+- [x] Deploy Docker over public HTTPS. Verify the application health route and correct forwarded scheme and hostname.
 - [x] Expose exactly `/mcp` without a trailing-slash redirect, duplicated mount prefix, HTML fallback or browser login redirect.
 - [x] Pin the official Python SDK and select Streamable HTTP. Enable `stateless_http=True` for the supported legacy transport path. Newer protocol requests can already be stateless. Keep business state in PostgreSQL regardless of transport behaviour.
 - [x] Build the SDK HTTP application before accessing its session manager. Manage `mcp.session_manager.run()` in the top-level ASGI lifespan for the SDK version that uses this API. Verify startup and clean shutdown.

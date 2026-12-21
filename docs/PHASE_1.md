@@ -137,6 +137,7 @@ Uvicorn -> FastAPI
 | Northflank required account verification and the nearby regions required upgrades. | The owner handled verification. Used the existing free project in London and confirmed the service showed no accrued costs. |
 | The Mac's default DNS reported that the public hostname did not exist. | Compared three public resolvers, used public DNS for the test processes and repeated the public checks on GitHub's network. The Mac's normal resolver still failed at the last check. |
 | The existing local environment was created with uv, so `python -m pip check` could not find pip in it. | Ran `python3.11 -m pip --python .venv/bin/python check` from the repository root. It reported no broken requirements. `uv pip check --python .venv/bin/python` also confirmed 37 compatible packages. |
+| The public responses could not show the forwarded scheme. The first client run during rollout reached the previous instance. | With approval, added two temporary yes/no values to the request log. Matched the instance and request times in Chrome, repeated the tests after readiness, then removed the values. The results are below. |
 
 ## How to run and verify
 
@@ -226,7 +227,7 @@ TLS, a Northflank proxy or a remote container.
 
 ### Public deployment results
 
-The application revision under test was
+The initial deployment used
 [25c30bf](https://github.com/sreeram110909/twiggy-genie/commit/25c30bf6e1796275710e72a866fdbe4adc753526).
 [GitHub Actions](https://github.com/sreeram110909/twiggy-genie/actions/runs/50873304319)
 passed on that revision. All times below are on 22 December 2026, IST.
@@ -256,6 +257,22 @@ in a dashboard snapshot. This does not estimate the later agent workload.
 | [Independent network check](https://github.com/sreeram110909/twiggy-genie/actions/runs/50879856593), 00:53:56 | The manually triggered job used GitHub's normal DNS and TLS validation. GET `/health` returned 200 and exactly `{"status":"ok"}`. POST `/mcp` without a bearer returned 401. This job does not test authenticated tool calls. |
 | [Push checks](https://github.com/sreeram110909/twiggy-genie/actions/runs/50879856098) | The regular CI job passed on `95ef60f`, the workflow-only change. The local suite passed all 16 tests with warnings treated as errors. Gitleaks 8.30.1 found no leaks across the ten commits through this revision. The tracked history contained no dataset archives. |
 | Redeployment, 00:57:50 | Chrome showed `95ef60f` deployed with 1/1 passing. Remote Inspector again rejected all three invalid cases, verified both schemas and returned `pong` with the valid token. Health, route and Origin checks also passed. |
+| Forwarding, 01:01:17–01:01:38 | On [the temporary diagnostic revision](https://github.com/sreeram110909/twiggy-genie/commit/1adaf0abf00ced23bc630e6693c03606297f7e35), all 20 public requests logged `forwarded_https=True` and `app_https=False`. These included the public health check, accepted and rejected MCP requests and both 404s. The internal readiness request showed both flags false. [CI passed](https://github.com/sreeram110909/twiggy-genie/actions/runs/50880902312) and the full remote suite passed. |
+| Diagnostic removal | [Removed both flags](https://github.com/sreeram110909/twiggy-genie/commit/427e51e). A Git comparison with `25c30bf` showed identical application code, Dockerfile, dependencies and tests. All 16 local tests passed again with warnings treated as errors. |
+
+**What the two flags meant.** The first checked for one
+`X-Forwarded-Proto` header equal to `https`. The second checked whether
+FastAPI saw HTTPS on its own connection. A local check covered three
+combinations and confirmed the test bearer and raw test header were absent
+from the captured log. No public debugging route was added.
+
+[Northflank terminates public TLS at the edge](https://northflank.com/docs/v1/application/network/networking-on-northflank).
+The service received the original HTTPS scheme in the header and saw HTTP
+on the internal connection. [Uvicorn restricts proxy trust](https://uvicorn.dev/settings/#http)
+by default. The allowlist here comes from the configured HTTPS origin.
+Phase 1 does not generate redirects or cookies from the internal scheme.
+We kept the existing proxy trust settings. Trusting every sender would
+also affect how the server interprets client addresses.
 
 **DNS troubleshooting.** The development Mac's default resolver returned
 `NXDOMAIN` for the generated hostname. Chrome on that network also failed
@@ -280,10 +297,9 @@ curl -fsS --max-time 20 --resolve "$host:443:$ip" "https://$host/health"
 
 ## Known gaps
 
-The external scheme, certificate and host were checked at the public
-boundary. The application does not expose the proxy's internal forwarded
-headers. The scheme seen inside the application remains unverified. On this
-Mac, Chrome may still fail before connecting. Five minutes of client
+FastAPI sees the internal HTTP connection. Recheck proxy trust before using
+the request scheme to construct absolute URLs or set cookies. On this
+Mac, Chrome still failed to resolve the public URL. Five minutes of client
 inactivity does not establish long-term uptime or exclude unrelated traffic.
 Availability through 31 January 2027 still needs ongoing checks.
 One temporary credential cannot demonstrate per-user isolation.
