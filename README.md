@@ -111,3 +111,4 @@ See [the deployment checks](docs/PHASE_1.md#public-deployment-checklist) for Nor
 | 21 Dec 2026 | Codex | Reproduced acceptance of blank and repeated Origin headers with valid credentials, added a check before the SDK and reran the regression tests. |
 | 21 Dec 2026 | Codex | Repeated setup from clean tracked files, verified the documented Inspector commands and recorded the walkthrough, failures, fixes and remaining public checks. |
 | 22 Dec 2026 | Codex | Reviewed Northflank Sandbox limits and billing, updated hosting instructions and checked the existing explicit origin setting in process. |
+| 22 Dec 2026 | Codex | Checked free regions and resources in the dashboard. Prepared the Docker service form and recorded the owner verification requirement. |

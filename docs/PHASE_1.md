@@ -176,8 +176,9 @@ settings. Both remain unchanged.
 | Area | Finding and effect on Twiggy |
 | --- | --- |
 | Service capacity | [Sandbox pricing](https://northflank.com/pricing) advertises always-on compute, up to US$20 per month in included resources, two services, two jobs and one database. Phase 1 needs one combined service. |
-| Project count | The pricing table lists two projects. The [project setup guide](https://northflank.com/docs/v1/application/getting-started/create-a-project) describes one. Use one project and confirm the allowance in the dashboard. |
-| Resource limits | The pricing table describes compute as limited. The [compute catalog](https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas) lists general plan sizes. Confirm the free CPU, RAM, database disk, build and network allowances in the account before relying on a specific number. |
+| Project count | The pricing table lists two projects. The signed-in verification form says one free project, matching the [project setup guide](https://northflank.com/docs/v1/application/getting-started/create-a-project). Twiggy uses the existing Default project. |
+| Region | The free team offered London and Council Bluffs. Both Singapore and Delhi required a paid upgrade. London was selected because it is closer to India. Actual network latency still needs measurement. |
+| Service resources | The free form selected one `nf-compute-10` instance with 0.1 shared vCPU, 256 MB RAM and 1 GB ephemeral storage. Autoscaling was unavailable. See the [compute catalog](https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas). The form did not confirm database disk, retention, monthly build or egress allowances. |
 | Billing | [Northflank requires a valid payment method](https://northflank.com/pricing) for verification. Its [card policy](https://northflank.com/docs/v1/application/billing/add-a-card) says paid services trigger charges and replacing the default card requires another method. Only the owner should handle verification. Use the free plan on Northflank Cloud. Do not enable metered billing, paid resources or an external cloud cluster. |
 | Availability | [Northflank describes Sandbox as a test environment](https://northflank.com/docs/v1/application/billing/pricing-on-northflank). Always-on hosting alone cannot guarantee availability through 31 January 2027. Confirm the account remains active and monitor the live service during evaluation. |
 | Later database | Northflank [supports PostgreSQL](https://northflank.com/docs/v1/application/databases-and-persistence/deploy-databases-on-northflank/deploy-postgresql-on-northflank). Confirm its Sandbox options, storage and retention in Phase 2. No database is needed or provisioned here. |
@@ -189,6 +190,17 @@ missing authentication 401, wrong Origin 403 and wrong Host 421. The official
 Python client initialized, inspected both schemas and received `pong`. This
 check used HTTPX's in-process transport. It did not exercise external DNS,
 TLS, a Northflank proxy or a remote container.
+
+**Dashboard check on 22 December.** The team was marked Free and its
+GitHub integration was connected. Northflank loaded the root Dockerfile
+from `sreeram110909/twiggy-genie` on `main`. The selected application revision
+[passed GitHub Actions](https://github.com/sreeram110909/twiggy-genie/actions/runs/50871183509).
+The service form was prepared with one public HTTP port on 8000, the
+generated HTTPS origin and a readiness check at `/health`. The initial
+credential is deliberately expired to test rejection before rotation.
+The form explicitly says the service is free and requires the owner to
+verify a card. At this checkpoint the form was unsubmitted and the public
+URL, authentication, restart and inactivity checks were still unverified.
 
 ### Public deployment checklist
 
