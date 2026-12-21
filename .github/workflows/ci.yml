@@ -1,12 +1,32 @@
 name: Phase 1
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
 
 jobs:
+  public-check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Check public health and missing bearer from the runner network
+        shell: bash
+        env:
+          PUBLIC_ORIGIN: https://p01--twiggy-genie--p6hrmf4qrp8z.code.run
+        run: |
+          health=$(curl -sS --max-time 20 -o health.json -w '%{http_code}' "$PUBLIC_ORIGIN/health")
+          echo "GET /health returned $health"
+          test "$health" = 200
+          jq -e '. == {"status":"ok"}' health.json
+          mcp=$(curl -sS --max-time 20 -X POST -o /dev/null -w '%{http_code}' "$PUBLIC_ORIGIN/mcp")
+          echo "Unauthenticated POST /mcp returned $mcp"
+          test "$mcp" = 401
+
   test:
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
