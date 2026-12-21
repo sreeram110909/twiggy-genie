@@ -2,11 +2,15 @@
 
 import argparse
 import csv
+import hashlib
 import json
 import re
+import tempfile
+import zipfile
 from collections import Counter
 from decimal import Decimal
 from pathlib import Path
+from urllib.request import urlopen
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
@@ -115,10 +119,29 @@ def seed(engine, directory: Path):
     return len(restaurants), len(dishes)
 
 
+DATASET_URL = "https://d2ufls9ug2ki79.cloudfront.net/uploaded/1797832421911-twiggy_genie_v1.zip"
+DATASET_SHA256 = "c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f"
+
+
+def download(directory: Path):
+    """Fetch one pinned public archive. Never use a working-tree download or cache."""
+    archive = directory / "v1.zip"
+    with urlopen(DATASET_URL, timeout=30) as source:
+        content = source.read(2_000_000)
+    if hashlib.sha256(content).hexdigest() != DATASET_SHA256:
+        raise ValueError("Official dataset checksum mismatch")
+    archive.write_bytes(content)
+    with zipfile.ZipFile(archive) as bundle:
+        bundle.extractall(directory)
+    return directory / "twiggy_genie_v1"
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset", type=Path, required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--dataset", type=Path)
+    source.add_argument("--download", action="store_true")
     args = parser.parse_args()
-    with maintenance_engine() as engine:
-        restaurants, dishes = seed(engine, args.dataset)
+    with tempfile.TemporaryDirectory() as temporary, maintenance_engine() as engine:
+        restaurants, dishes = seed(engine, args.dataset or download(Path(temporary)))
     print(f"Verified {restaurants} restaurants and {dishes} dishes")
