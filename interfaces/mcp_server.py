@@ -3,16 +3,18 @@
 import os
 from urllib.parse import urlsplit
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, HttpUrl, ValidationError
+
+from business_logic.identity import Principal
 
 
 class PingResult(BaseModel):
     message: str
 
 
-def create_mcp() -> FastMCP:
+def public_origin() -> str:
     # Trust deployment configuration, never a hostname supplied by the caller.
     origin = os.getenv("PUBLIC_ORIGIN", os.getenv("RENDER_EXTERNAL_URL", ""))
     try:
@@ -29,6 +31,11 @@ def create_mcp() -> FastMCP:
     ):
         raise RuntimeError("PUBLIC_ORIGIN must be a bare HTTPS origin or local HTTP")
 
+    return origin
+
+
+def create_mcp(origin: str) -> FastMCP:
+    host = urlsplit(origin).netloc
     mcp = FastMCP(
         "Twiggy Genie",
         streamable_http_path="/mcp",
@@ -42,8 +49,10 @@ def create_mcp() -> FastMCP:
     )
 
     @mcp.tool()
-    def ping() -> PingResult:
+    async def ping(ctx: Context) -> PingResult:
         """Check the authenticated MCP connection."""
+        if not isinstance(ctx.request_context.request.state.principal, Principal):
+            raise ValueError("Unauthorized")
         return PingResult(message="pong")
 
     return mcp
