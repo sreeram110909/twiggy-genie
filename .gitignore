@@ -1,0 +1,26 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+.secrets/
+.mcp.json
+*.log
+
+# Supplied data stays local
+/twiggy_genie_v1/
+*.zip
+*.tar
+*.tar.gz
+*.tgz
+
+# Local tools
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.DS_Store
+node_modules/

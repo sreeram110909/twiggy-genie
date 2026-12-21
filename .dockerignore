@@ -1,0 +1,5 @@
+# Only ship the Python service and its pinned dependencies.
+**
+!requirements.txt
+!interfaces/
+!interfaces/*.py
