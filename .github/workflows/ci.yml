@@ -75,19 +75,21 @@ jobs:
       - name: Check Docker startup, health, authentication, ping and shutdown
         shell: bash
         run: |
-          token=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
-          export MCP_TOKEN_SHA256=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
-          export MCP_TOKEN_EXPIRES_AT=$(($(date +%s) + 300))
           export PUBLIC_ORIGIN=http://127.0.0.1:8000
-          docker run -d --name twiggy -p 127.0.0.1:8000:10000 \
-            -e PORT=10000 -e PUBLIC_ORIGIN -e MCP_TOKEN_SHA256 -e MCP_TOKEN_EXPIRES_AT twiggy-genie
-          # Docker can publish the port before Uvicorn is ready to accept a request.
-          curl -fsS --retry 15 --retry-delay 1 --retry-all-errors --max-time 3 \
+          docker run -d --name twiggy --network host --memory=256m --cpus=0.1 \
+            -e PORT=8000 -e PUBLIC_ORIGIN -e DATABASE_URL -e PGSSLROOTCERT=/tmp/test.crt \
+            -v "$PGSSLROOTCERT:/tmp/test.crt:ro" twiggy-genie
+          # Cold start on a tenth of a CPU can take several seconds.
+          curl -fsS --retry 40 --retry-delay 1 --retry-all-errors --max-time 3 \
             "$PUBLIC_ORIGIN/health" | jq -e '.status == "ok"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PUBLIC_ORIGIN/mcp")" = 401
+          token=$(curl -fsS "$PUBLIC_ORIGIN/api/eval/token" -H 'Content-Type: application/json' \
+            -d '{"city":"Pune","diet":"veg","allergens":[],"budget":500}' | jq -er '.token')
+          test -n "$token"
           printf 'Authorization: Bearer %s\n' "$token" | curl -fsS "$PUBLIC_ORIGIN/mcp" -H @- \
             -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ping","arguments":{}}}' \
             | jq -e '.result.structuredContent == {"message":"pong"}'
+          docker stats --no-stream --format '{{.MemUsage}}' twiggy
           docker stop twiggy
           docker logs twiggy 2>&1 | grep 'Application shutdown complete'
