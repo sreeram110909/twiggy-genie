@@ -11,7 +11,12 @@ from sqlalchemy.pool import NullPool
 
 def setting(name: str, default: int, maximum: int = 1_000_000) -> int:
     value = os.getenv(name, str(default))
-    if not value.isascii() or not value.isdecimal() or len(value) > 9 or not 1 <= int(value) <= maximum:
+    if (
+        not value.isascii()
+        or not value.isdecimal()
+        or len(value) > 9
+        or not 1 <= int(value) <= maximum
+    ):
         raise RuntimeError(f"Invalid {name}")
     return int(value)
 
@@ -19,9 +24,14 @@ def setting(name: str, default: int, maximum: int = 1_000_000) -> int:
 def connection_options():
     try:
         url = make_url(os.environ["DATABASE_URL"])
-        if (url.drivername not in {"postgresql", "postgresql+psycopg"}
-                or not url.host or not url.database or not url.username
-                or url.port == 0 or (url.port or 5432) > 65535):
+        if (
+            url.drivername not in {"postgresql", "postgresql+psycopg"}
+            or not url.host
+            or not url.database
+            or not url.username
+            or url.port == 0
+            or (url.port or 5432) > 65535
+        ):
             raise ValueError
     except (KeyError, ValueError, ArgumentError):
         raise RuntimeError("Set DATABASE_URL to a PostgreSQL connection URI") from None
