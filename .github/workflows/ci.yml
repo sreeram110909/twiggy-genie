@@ -29,7 +29,9 @@ jobs:
           export PUBLIC_ORIGIN=http://127.0.0.1:8000
           docker run -d --name twiggy -p 127.0.0.1:8000:10000 \
             -e PORT=10000 -e PUBLIC_ORIGIN -e MCP_TOKEN_SHA256 -e MCP_TOKEN_EXPIRES_AT twiggy-genie
-          curl -fsS --retry 6 --retry-connrefused "$PUBLIC_ORIGIN/health" | jq -e '.status == "ok"'
+          # Docker can publish the port before Uvicorn is ready to accept a request.
+          curl -fsS --retry 15 --retry-delay 1 --retry-all-errors --max-time 3 \
+            "$PUBLIC_ORIGIN/health" | jq -e '.status == "ok"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PUBLIC_ORIGIN/mcp")" = 401
           printf 'Authorization: Bearer %s\n' "$token" | curl -fsS "$PUBLIC_ORIGIN/mcp" -H @- \
             -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
