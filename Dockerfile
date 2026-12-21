@@ -2,6 +2,8 @@ FROM python:3.11-slim
 
 WORKDIR /app
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# libpq bundled with psycopg must use the image CA bundle for verify-full.
+ENV PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
 COPY requirements.txt .
 RUN python -m pip install --no-cache-dir -r requirements.txt
 COPY alembic.ini ./
