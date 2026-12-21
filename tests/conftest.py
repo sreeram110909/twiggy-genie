@@ -33,3 +33,28 @@ def db(dataset):
             os.environ.pop("DATABASE_URL", None)
         else:
             os.environ["DATABASE_URL"] = previous
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
+
+
+@pytest.fixture
+async def app(db, monkeypatch):
+    from interfaces.main import create_app
+
+    monkeypatch.setenv("PUBLIC_ORIGIN", "https://twiggy.example.org")
+    app = create_app()
+    async with app.router.lifespan_context(app):
+        yield app
+
+
+@pytest.fixture
+async def http(app):
+    import httpx
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url=app.state.origin
+    ) as client:
+        yield client
