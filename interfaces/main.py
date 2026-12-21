@@ -31,14 +31,11 @@ def create_app() -> FastAPI:
         response = await call_next(request)
         path = request.scope["path"]
         logger.info(
-            "request=%s route=%s status=%d elapsed_ms=%.1f "
-            "forwarded_https=%s app_https=%s",
+            "request=%s route=%s status=%d elapsed_ms=%.1f",
             uuid.uuid4().hex,
             path if path in {"/health", "/mcp"} else "other",
             response.status_code,
             (time.perf_counter() - start) * 1000,
-            request.headers.getlist("x-forwarded-proto") == ["https"],
-            request.scope["scheme"] == "https",
         )
         return response
 
