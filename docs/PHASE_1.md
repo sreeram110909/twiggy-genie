@@ -1,6 +1,6 @@
 # Phase 1 · Proving the MCP connection
 
-**21 December 2026 · In progress.** The local server and GitHub Actions
+**Updated 22 December 2026 · In progress.** The local server and GitHub Actions
 container checks passed. The public HTTPS checks in section 12 of
 [the architecture](../ARCHITECTURE.md#phase-1-mcp-deployment-gate) are still open.
 There is no verified live endpoint yet.
@@ -32,7 +32,7 @@ computes from the token to check a match. The server only needs the digest.
 | [Dockerfile](../Dockerfile) | Packages the Python app and starts Uvicorn as an unprivileged user on the assigned port. |
 | [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Checks dependencies, runs Pytest, builds the image and exercises a running container. |
 | [README.md](../README.md) | Reproducible setup, token generation, Inspector commands, current status and AI usage log. |
-| [ARCHITECTURE.md](../ARCHITECTURE.md) | Original design, committed unchanged. |
+| [ARCHITECTURE.md](../ARCHITECTURE.md) | Original application design. The hosting choice was updated on 22 December. |
 | [docs/PHASE_1.md](PHASE_1.md) | This walkthrough, evidence and remaining checks. |
 
 Only Layer 2, `interfaces/`, contains application code. The local folders
@@ -89,8 +89,8 @@ Uvicorn -> FastAPI
   An expired credential leaves health available and blocks MCP. Rotation
   requires changing the settings and restarting. A restart alone never
   extends access.
-- **Origin.** `PUBLIC_ORIGIN` takes precedence. If it is absent the app uses
-  Render's `RENDER_EXTERNAL_URL`. Use a bare HTTPS origin without a path,
+- **Origin.** Northflank needs an explicit `PUBLIC_ORIGIN`. The existing
+  `RENDER_EXTERNAL_URL` fallback is unused. Use a bare HTTPS origin without a path,
   credentials, query, fragment or trailing slash. Only local loopback names
   may use HTTP. The server never derives its allowlist from the incoming Host.
 - **Transport.** The pinned official Python SDK is `mcp==1.30.0`. The
@@ -167,36 +167,55 @@ Verified on 21 December 2026 IST against application revision
 | [GitHub Actions](https://github.com/sreeram110909/twiggy-genie/actions/runs/50863360894) | Dependency checks, tests, image build, Docker health, missing-token rejection, authenticated call and clean shutdown passed. |
 | Repository checks | Gitleaks 8.30.1 reported no findings across the six commits through this application revision. Neither dataset files nor archives were tracked. |
 
+### Northflank hosting review
+
+On 22 December the deployment target changed to **Northflank Developer
+Sandbox**. The Python application and Dockerfile already accept the needed
+settings. Both remain unchanged.
+
+| Area | Finding and effect on Twiggy |
+| --- | --- |
+| Service capacity | [Sandbox pricing](https://northflank.com/pricing) advertises always-on compute, up to US$20 per month in included resources, two services, two jobs and one database. Phase 1 needs one combined service. |
+| Project count | The pricing table lists two projects. The [project setup guide](https://northflank.com/docs/v1/application/getting-started/create-a-project) describes one. Use one project and confirm the allowance in the dashboard. |
+| Resource limits | The pricing table describes compute as limited. The [compute catalog](https://northflank.com/docs/v1/application/billing/resource-plans-and-quotas) lists general plan sizes. Confirm the free CPU, RAM, database disk, build and network allowances in the account before relying on a specific number. |
+| Billing | [Northflank requires a valid payment method](https://northflank.com/pricing) for verification. Its [card policy](https://northflank.com/docs/v1/application/billing/add-a-card) says paid services trigger charges and replacing the default card requires another method. Only the owner should handle verification. Use the free plan on Northflank Cloud. Do not enable metered billing, paid resources or an external cloud cluster. |
+| Availability | [Northflank describes Sandbox as a test environment](https://northflank.com/docs/v1/application/billing/pricing-on-northflank). Always-on hosting alone cannot guarantee availability through 31 January 2027. Confirm the account remains active and monitor the live service during evaluation. |
+| Later database | Northflank [supports PostgreSQL](https://northflank.com/docs/v1/application/databases-and-persistence/deploy-databases-on-northflank/deploy-postgresql-on-northflank). Confirm its Sandbox options, storage and retention in Phase 2. No database is needed or provisioned here. |
+
+**Local verification on 22 December.** All 16 tests passed with warnings
+treated as errors. An additional in-process check used a simulated HTTPS
+origin in `PUBLIC_ORIGIN` without any Render setting. Health returned 200,
+missing authentication 401, wrong Origin 403 and wrong Host 421. The official
+Python client initialized, inspected both schemas and received `pong`. This
+check used HTTPX's in-process transport. It did not exercise external DNS,
+TLS, a Northflank proxy or a remote container.
+
 ### Public deployment checklist
 
-**Pending separate spending approval.** The following are steps to perform.
-No Render resources have been created for this phase.
-
-1. Confirm the [current compute plan](https://render.com/docs/compute-plans)
-   and billing. Select a single web service in Singapore if available.
-   Use the 0.5 CPU, 512 MB plan, formerly Starter. Leave databases and other
-   paid resources out of Phase 1.
-2. Connect the public GitHub repo to Render. Select the tested `main`
-   revision, Docker runtime, root Dockerfile and `/health` health path.
-   Keep the image's start command and Render's assigned port.
-3. Generate a fresh token with the README commands in a private shell.
-   Put only the digest and absolute expiry in the corresponding Render
-   environment settings. Leave `PUBLIC_ORIGIN` unset so the app uses
-   [Render's external URL](https://render.com/docs/default-environment-variables).
-   Never send the raw value to the dashboard, source control or a chat.
-4. In the Inspector shell set `PUBLIC_ORIGIN` to the actual HTTPS origin
-   without a trailing slash. Keep the matching token in that shell. Verify
-   health, hostname and forwarded HTTPS scheme on the deployed service.
-   Repeat the README discovery, call and wrong-token commands against the
-   exact public `/mcp` path. Check responses without following redirects.
-5. Confirm missing and expired credentials fail remotely. Use a controlled
-   short expiry and rotate back to a fresh 24-hour credential. Repeat
-   discovery and execution after a restart and after inactivity. Record the
-   revision, interval, public URL and sanitized outcomes before closing Phase 1.
+1. Confirm the Developer Sandbox plan, free capacity and a zero charge in
+   the dashboard. Prefer Singapore if offered. Use a single
+   [combined service](https://northflank.com/docs/v1/application/getting-started/build-and-deploy-your-code)
+   from the passing GitHub revision with the repository root as build context.
+   Keep the Dockerfile and image command unchanged.
+2. Configure a [public HTTP port](https://northflank.com/docs/v1/application/network/configure-ports)
+   manually on internal port 8000. The Dockerfile has no `EXPOSE` directive.
+   Set `PORT=8000` and use an [HTTP readiness check](https://northflank.com/docs/v1/application/observe/configure-health-checks)
+   on `/health`. Keep the original paths and use the generated HTTPS hostname.
+3. Set [runtime variables](https://northflank.com/docs/v1/application/secure/inject-secrets)
+   for `PUBLIC_ORIGIN` (exact HTTPS origin, no slash), `MCP_TOKEN_SHA256`
+   and `MCP_TOKEN_EXPIRES_AT`. Never use build arguments for credentials.
+   The raw bearer stays with the client. Use a controlled short expiry for
+   the expiry test, then rotate to a fresh 24-hour credential.
+4. Check the public HTTPS scheme and hostname, health and the exact `/mcp`
+   path without following redirects. Verify missing, wrong and expired tokens
+   fail. Run the [Inspector commands](../README.md#verify-using-mcp-inspector)
+   with the live origin and matching client token. Check both schemas and
+   the structured response. Repeat after a confirmed restart and a measured
+   period without client traffic. Record the actual interval and results.
 
 ## Known gaps
 
-Public HTTPS, Render proxy behavior, remote Inspector access, restart and
+Public HTTPS, Northflank proxy behavior, remote Inspector access, restart and
 inactivity still require verification. The loopback test and CI container do
 not settle these checks. A single temporary credential cannot demonstrate
 per-user isolation. User accounts, PostgreSQL and `POST /api/eval/token`

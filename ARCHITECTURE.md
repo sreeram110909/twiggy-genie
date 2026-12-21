@@ -102,7 +102,7 @@ flowchart TD
 | MCP | Official Python MCP SDK, server and client | Shared remote tool contract and real-client testing |
 | Agent | LangGraph with LangChain model initialization | Explicit branches and replaceable model providers |
 | Models | Gemini Flash primary, Groq-hosted backup | Keep conversation usable during eligible provider failures |
-| Delivery | Docker, GitHub Actions, Render paid web and PostgreSQL | One HTTPS origin and one operational environment |
+| Delivery | Docker, GitHub Actions, Northflank Developer Sandbox with a web service and later PostgreSQL | One HTTPS origin and one operational environment |
 | Verification | Pytest, direct MCP tests, MCP Inspector, browser smoke tests | Verify policy, wire protocol and product separately. Add Playwright when time permits |
 
 Pin compatible SDK and provider package versions at implementation time. Record the actual model identifiers, dependency versions and deployment revision in evaluation reports.
@@ -743,16 +743,9 @@ Use per-scenario evidence and aggregate totals. Distinguish estimated cost from 
 
 ### Hosting decision
 
-Use one paid Render web service and one paid Render-managed PostgreSQL instance. Prefer Singapore if available for both services. Serve the compiled React app from FastAPI in the same Docker deployment as REST, the embedded MCP server, Genie and the simulator.
+**22 December 2026 hosting update.** Target Northflank Developer Sandbox on Northflank Cloud, using free resources only. Prefer Singapore when available. Use one combined service built from the existing Dockerfile. The application still uses one HTTPS origin for FastAPI, embedded MCP and, in later phases, the compiled React app, Genie and simulator. Reserve the database slot for the Phase 2 PostgreSQL work.
 
-| Resource | Planning estimate | Decision |
-|---|---:|---|
-| Paid Render Starter web compute | About US$7/month | Avoid idle spin-down. Check memory under the actual app workload |
-| Paid Render Basic PostgreSQL | About US$6/month | Keep durable data through the evaluation window |
-| Base infrastructure | About US$13/month | Excludes extra storage, bandwidth, tax and model usage |
-| LLM providers | Usage-dependent | Check actual quota, billing and availability before the evaluation run |
-
-The figures are estimates from the design review. Confirm pricing and regional availability before purchasing. Free web compute can spin down and free Render PostgreSQL expires after 30 days. Paid web compute removes idle spin-down, but availability still depends on billing, provider health, capacity and a working deployment. No service has been provisioned or paid for by this document.
+The free plan is for evaluation and advertises always-on compute. The project must remain reachable through 31 January 2027. Verify the actual account limits, memory headroom and service availability. If the free plan cannot meet the gates, evaluate Azure for Students before considering any paid hosting. See the [Phase 1 hosting review](docs/PHASE_1.md#northflank-hosting-review) for constraints and deployment status.
 
 ### Phase 1 MCP deployment gate
 
@@ -840,7 +833,7 @@ Begin the evaluation harness alongside the commerce layer and build the basic UI
 | 3 · Budget enforcement | Distinguish default, request limit and high-value approval | A warning alone cannot stop an unintended order |
 | 4 · Model rate limits | Configurable Gemini and tested Groq fallback | Keep commerce independent of model availability |
 | 5 · MCP deployment | Prove real remote transport in Phase 1 | Identify routing, authentication and lifespan issues early |
-| 6 · Hosting | Paid Render web and PostgreSQL | Avoid idle spin-down and a short-lived database |
+| 6 · Hosting | Northflank Developer Sandbox for the evaluation build | Keep a single Docker deployment and preserve the PostgreSQL design within the free plan |
 | 7 · LangGraph complexity | Five responsibilities and explicit stored conversation states | Avoid interrupt replay and separate checkpoint persistence |
 | 8 · Frontend and evaluations | Core UI first, 55 planned cases | Preserve time for mandatory live behaviours and evidence |
 | 9 · Missing coordinates | Use a documented city centroid for city-only profiles | Delivery estimates are deterministic and reproducible |
@@ -910,4 +903,4 @@ The supplied Round 2 dashboard and the README inside the v1 dataset are the prim
 - [LangGraph interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts) and [LangChain model initialization](https://docs.langchain.com/oss/python/langchain/models) — replay semantics and provider abstraction.
 - [Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits) and [LangChain Groq integration](https://docs.langchain.com/oss/python/integrations/chat/groq) — capacity and provider compatibility.
 - [OWASP prompt injection prevention](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html) and [transaction authorization](https://cheatsheetseries.owasp.org/cheatsheets/Transaction_Authorization_Cheat_Sheet.html) — untrusted content and server-side approval.
-- [Render pricing](https://render.com/pricing), [hosting cost guidance](https://render.com/articles/how-much-does-cloud-application-hosting-cost-for-small-businesses) and [free service limitations](https://render.com/docs/free) — infrastructure assumptions.
+- [Northflank pricing](https://northflank.com/pricing), [Sandbox limits](https://northflank.com/docs/v1/application/billing/pricing-on-northflank) and [Docker deployment](https://northflank.com/docs/v1/application/getting-started/build-and-deploy-your-code) — infrastructure assumptions.

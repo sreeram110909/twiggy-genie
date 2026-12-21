@@ -10,7 +10,7 @@ See [the architecture and release checks](ARCHITECTURE.md).
 
 The local server exposes `GET /health` and authenticated Streamable HTTP at
 `/mcp`. The temporary `ping` tool is the only tool. Local Inspector and Docker
-CI checks passed. Public Render verification is pending. See the
+CI checks passed. Public Northflank Sandbox verification is pending. See the
 [walkthrough and evidence](docs/PHASE_1.md).
 
 ## Run the checks
@@ -96,7 +96,7 @@ docker run --rm -d --name twiggy -p 127.0.0.1:8000:10000 \
 ```
 
 Run the same health and Inspector checks. Stop with `docker stop twiggy`.
-See [the deployment checks](docs/PHASE_1.md#public-deployment-checklist) for Render.
+See [the deployment checks](docs/PHASE_1.md#public-deployment-checklist) for Northflank Developer Sandbox.
 
 ## AI usage log
 
@@ -110,3 +110,4 @@ See [the deployment checks](docs/PHASE_1.md#public-deployment-checklist) for Ren
 | 21 Dec 2026 | Codex | Diagnosed a connection reset on the first Docker health probe and added bounded startup retries. |
 | 21 Dec 2026 | Codex | Reproduced acceptance of blank and repeated Origin headers with valid credentials, added a check before the SDK and reran the regression tests. |
 | 21 Dec 2026 | Codex | Repeated setup from clean tracked files, verified the documented Inspector commands and recorded the walkthrough, failures, fixes and remaining public checks. |
+| 22 Dec 2026 | Codex | Reviewed Northflank Sandbox limits and billing, updated hosting instructions and checked the existing explicit origin setting in process. |
