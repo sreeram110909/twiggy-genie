@@ -36,12 +36,18 @@ class BearerAuth:
         return hmac.compare_digest(digest, self.digest)
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if not self.authorized(Headers(scope=scope)):
+        headers = Headers(scope=scope)
+        origins = headers.getlist("origin")
+        if not self.authorized(headers):
             response = JSONResponse(
                 {"detail": "Unauthorized"},
                 status_code=401,
                 headers={"WWW-Authenticate": "Bearer", "Cache-Control": "no-store"},
             )
-            await response(scope, receive, send)
+        elif len(origins) > 1 or "" in origins:
+            # The SDK reads one origin and treats a blank value as absent.
+            response = JSONResponse({"detail": "Invalid Origin"}, status_code=403)
+        else:
+            await self.app(scope, receive, send)
             return
-        await self.app(scope, receive, send)
+        await response(scope, receive, send)

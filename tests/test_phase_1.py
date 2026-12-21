@@ -109,6 +109,8 @@ async def test_render_host_and_origin(credential, monkeypatch):
             ({}, 200),
             ({"Origin": origin}, 200),
             ({"Origin": "https://other.example.org"}, 403),
+            ({"Origin": ""}, 403),
+            ([("Origin", origin), ("Origin", "https://other.example.org")], 403),
             ({"Host": "other.example.org"}, 421),
         ]:
             result = await http.post("/mcp", json=LIST, headers=extra)
