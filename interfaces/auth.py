@@ -1,6 +1,7 @@
 """Web sessions and MCP bearers authenticate separate entry points."""
 
 import os
+import hashlib
 import re
 from uuid import UUID
 
@@ -58,7 +59,14 @@ async def session(request: Request) -> Principal:
     principal = await state.identity.resolve(request.cookies.get(state.cookie, ""), "web")
     if not principal:
         raise HTTPException(401, "Unauthorized")
+    marker = request.headers.get("x-twiggy-session")
+    if marker and marker != session_marker(principal):
+        raise HTTPException(401, "Session changed")
     return principal
+
+
+def session_marker(who):
+    return hashlib.sha256(who.token_id.bytes).hexdigest()[:24]
 
 
 router = APIRouter(prefix="/api/auth", route_class=JsonRoute, dependencies=[Depends(browser)])
@@ -151,7 +159,6 @@ async def revoke(token_id: UUID, request: Request, who: Principal = Depends(sess
 @router.get("/session")
 async def session_info(request: Request, who: Principal = Depends(session)):
     """Owner-only hints. Only the dispatch ledger can actually reserve capacity."""
-    import hashlib
     import os
 
     from sqlalchemy import func, select
@@ -181,7 +188,7 @@ async def session_info(request: Request, who: Principal = Depends(session)):
             status = "limited"
     return dict(
         account_kind="demo" if who.guest else "registered",
-        session_marker=hashlib.sha256(who.token_id.bytes).hexdigest()[:24],
+        session_marker=session_marker(who),
         server_time=now, expires_at=expires, chat_available=providers is not None,
         live_inference_allowed=bool(enabled and configured),
         remaining_inference_turns=remaining, next_eligible_at=eligible,

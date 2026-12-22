@@ -203,3 +203,29 @@ async def place(db, owner, *, confirmation_id, high_value_approved=False, transi
     basket.cart.status = "CHECKED_OUT"
     await db.flush()
     return placed(order)
+
+
+async def receipt_state(db, owner, key, high_stage):
+    """Read-only recovery. Never infer a purchase from another recent order."""
+    c = await db.scalar(select(Confirmation).where(
+        Confirmation.user_id == owner, Confirmation.id == key
+    ))
+    if not c:
+        return "stale", None
+    if c.stage == "CONSUMED":
+        matched = await db.scalar(select(Order.id).where(
+            Order.user_id == owner, Order.confirmation_id == c.id
+        ))
+        return "placed", matched
+    if await orders.now(db) >= c.expires_at:
+        return "expired", None
+    basket = await load(db, owner)
+    if (c.stage != (PENDING if high_stage else "PREVIEWED")
+            or c.profile_version != basket.user.profile_version
+            or not basket.cart or basket.cart.id != c.cart_id
+            or not basket.address or c.address_id != basket.address.id):
+        return "stale", None
+    receipt, _, _ = quote(basket, basket.quantities, basket.saved)
+    if receipt["issues"] or c.preview_snapshot != snapshot(basket, receipt):
+        return "stale", None
+    return "current", None

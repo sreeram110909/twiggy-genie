@@ -66,6 +66,16 @@ class Flow(TypedDict):
 
 async def understand(state: Flow):
     t = state["turn"]
+    if manual := getattr(t.event, "basket_edit", None):
+        t.command = "manual"
+        if not t.m.operation and not t.m.unresolved_allergy:
+            limits = manual.model_dump(mode="json", exclude_unset=True, include={
+                "max_total", "strict_total", "diet", "max_eta_minutes", "exclude_allergens"
+            })
+            if "max_total" in limits:
+                limits.setdefault("strict_total", False)
+            t.m.limits = tighten(t.m.limits, limits)
+        return state
     t.text = clean(t.event.message or "")
     t.command = router.command(t.event, t.thread)
     if t.command == "unsafe" and not t.m.operation:
@@ -206,6 +216,13 @@ async def execute(state: Flow):
     data = await t.call(name, t.args)
     elapsed = round((monotonic() - start) * 1000)
     emit(dict(type="tool_finished", tool=name, status=data["status"], ms=elapsed))
+    if data["status"] in {
+        "budget_exceeded", "allergen_conflict", "diet_conflict", "eta_exceeded",
+        "restaurant_mismatch", "restaurant_closed", "stale_cart", "invalid_quantity"
+    }:
+        emit(dict(type="blocked", issue={k: data[k] for k in (
+            "status", "attempted_total", "limit", "minimum_reduction", "strict_total"
+        ) if k in data}))
     if name in WRITES or (t.m.operation and name == "track_order"):
         t.m.operation = None
     if data.get("cart"):

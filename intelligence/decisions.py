@@ -115,6 +115,11 @@ def start(t):
         if op.name == "cancel_order":
             return "track_order", op.arguments
         return "view_cart", {}
+    if t.command == "manual":
+        if m.unresolved_allergy:
+            ask(t, m.unresolved_allergy, "restriction")
+            return
+        return "view_cart", {}
     if t.command == "decline":
         if thread.confirmation:
             return "preview_order", {"decline_confirmation_id": str(thread.confirmation)}
@@ -163,7 +168,22 @@ def start(t):
     return after_refusal(t)
 
 
+def manual_edit(t):
+    item = t.event.basket_edit
+    clear(t)
+    args = item.model_dump(exclude_unset=True, include={
+        "operation", "dish_id", "quantity", "replace_dish_id", "expected_version"
+    })
+    args["operation"] = item.operation
+    if item.operation != "remove":
+        args.update(t.m.limits)
+        args["quantity"] = item.quantity
+    return "add_to_cart", args
+
+
 def after_refusal(t):
+    if t.command == "manual":
+        return manual_edit(t)
     if t.problem:
         clear(t)
         ask(t, t.problem, "restriction")
@@ -258,6 +278,15 @@ def with_cart(t, data):
             + receipt(t.cart)
         )
         return
+    if t.command == "manual":
+        if t.cart["version"] != t.event.basket_edit.expected_version:
+            clear(t)
+            t.answer = reason({"status": "stale_cart"})
+            return
+        if t.thread.confirmation:
+            t.editing = True
+            return "preview_order", {"decline_confirmation_id": str(t.thread.confirmation)}
+        return manual_edit(t)
     if t.command in {"select", "approve", "accept"}:
         return selected(t)
     m.version = t.cart["version"]

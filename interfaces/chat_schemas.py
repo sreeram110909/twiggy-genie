@@ -6,7 +6,16 @@ from pydantic import Field, model_validator
 from .schemas import Input
 
 
+from .commerce_schemas import Edit
+
+
+class BasketEdit(Edit):
+    expected_version: int = Field(strict=True, ge=0)
+    revise_limits: Literal[False] = False
+
+
 class ChatEvent(Input):
+    basket_edit: BasketEdit | None = None
     event_id: UUID
     expected_revision: int = Field(strict=True, ge=0)
     message: str | None = Field(default=None, min_length=1, max_length=1500)
@@ -16,6 +25,10 @@ class ChatEvent(Input):
 
     @model_validator(mode="after")
     def valid_event(self):
+        if self.basket_edit is not None:
+            if self.model_fields_set - {"basket_edit", "event_id", "expected_revision"}:
+                raise ValueError("Send a basket edit separately")
+            return self
         if bool(self.action) == bool(self.message and self.message.strip()):
             raise ValueError("Supply exactly one action or message")
         if bool(self.action) != bool(self.decision_id) or (self.action == "select") != (

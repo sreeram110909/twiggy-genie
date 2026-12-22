@@ -11,6 +11,7 @@ import anyio
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from business_logic.checkout import receipt_state
 from business_logic.identity import Principal
 from business_logic.inference import Budget
 from intelligence.mcp_client import delegated
@@ -67,26 +68,36 @@ async def resume(request: Request, who: Principal = Depends(session)):
     thread = Thread.model_validate(
         await conversations.read(app.state.identity.sessions, who.user_id)
     )
+    matched = None
+    validity = None
+    if thread.confirmation:
+        async with app.state.identity.sessions() as db:
+            validity, matched = await receipt_state(
+                db, who.user_id, thread.confirmation, thread.state == "AWAITING_HIGH_VALUE_APPROVAL"
+            )
+    order_id = matched or (None if thread.memory.operation else thread.memory.order_id)
     try:
         async with delegated(app, who) as call:
             cart = (await call("view_cart", {}))["cart"]
             order = (
-                await call("track_order", {"order_id": str(thread.memory.order_id)})
-                if thread.memory.order_id
+                await call("track_order", {"order_id": str(order_id)})
+                if order_id
                 else None
             )
     except Exception:
         raise HTTPException(503, "Unable to refresh. No operation was repeated.") from None
     view = public(thread)
     if view["preview"] and (
-        cart != view["preview"]["cart"]
+        validity != "current"
+        or cart != view["preview"]["cart"]
         or view["recovery_required"]
         or datetime.fromisoformat(view["preview"]["expires_at"]) <= datetime.now(timezone.utc)
     ):
         view.update(
             preview=None, decision_id=view["decision_id"] if view["recovery_required"] else None
         )
-    return dict(conversation=view, cart=cart, order=order)
+    return dict(conversation=view, cart=cart, order=order,
+                receipt_status=validity, matched_order_id=matched)
 
 
 @router.post("/chat")
@@ -119,6 +130,18 @@ async def prepare_turn(app, who, event, connection, provider):
         sessions, who.user_id, event.event_id, event.expected_revision
     )
     thread = Thread.model_validate(record)
+
+    # A deliberate status check can resolve a lost placement response without
+    # submitting place_order again. Ordinary retries retain the original contract.
+    if (event.message == "track" and thread.memory.operation
+            and thread.memory.operation.name == "place_order" and thread.confirmation):
+        async with sessions() as db:
+            _, matched = await receipt_state(db, who.user_id, thread.confirmation, False)
+        if matched:
+            memory = thread.memory
+            memory.operation = memory.receipt = memory.decision = memory.last_dish = None
+            memory.limits, memory.filters, memory.version = {}, {}, 0
+            thread.state, thread.confirmation, memory.order_id = "ORDER_PLACED", None, matched
 
     async def persist(thread, finish):
         await conversations.save(

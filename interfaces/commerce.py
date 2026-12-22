@@ -2,8 +2,12 @@
 
 from typing import Annotated
 from uuid import UUID
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
+
+from intelligence.resolver import tighten
+from persistence import conversations
 
 from business_logic import cart, catalogue, checkout, orders
 from business_logic.identity import Principal
@@ -31,14 +35,31 @@ def check_quantity(request, quantity):
     return maximum
 
 
+async def discovery_limits(request, who, form):
+    # Browser reads must also honour a stricter request that has not reached the cart.
+    if not hasattr(request.app.state, "workflow"):
+        return form.requested()
+    record = await conversations.read(request.app.state.identity.sessions, who.user_id)
+    memory = record.get("memory", {})
+    if memory.get("unresolved_allergy"):
+        raise HTTPException(409, "Clarify the allergy with Genie first")
+    limits = tighten(form.model_dump(mode="json", exclude_none=True), memory.get("limits", {}))
+    if "max_total" in limits:
+        limits["max_total"] = Decimal(limits["max_total"])
+    return Search.model_validate({k: limits[k] for k in (
+        "max_total", "strict_total", "diet", "exclude_allergens", "max_eta_minutes"
+    ) if k in limits and (k != "strict_total" or "max_total" in limits)}).requested()
+
+
 @router.post("/restaurants/search", response_model_exclude_unset=True)
 async def search(form: Search, request: Request, who: Owner) -> Discovery:
     maximum = check_quantity(request, form.quantity)
+    requested = await discovery_limits(request, who, form)
     async with request.app.state.identity.sessions.begin() as db:
         return await catalogue.discover(
             db,
             who.user_id,
-            requested=form.requested(),
+            requested=requested,
             filters=form.filters(),
             quantity=form.quantity,
             replace_dish_id=form.replace_dish_id,
@@ -58,11 +79,13 @@ async def menu(
     switch: bool = False,
 ) -> Discovery:
     maximum = check_quantity(request, quantity)
+    requested = await discovery_limits(request, who, Search())
     async with request.app.state.identity.sessions.begin() as db:
         return await catalogue.discover(
             db,
             who.user_id,
             restaurant_id=restaurant_id,
+            requested=requested,
             filters={"query": query},
             quantity=quantity,
             eligible_only=eligible_only,

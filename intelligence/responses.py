@@ -52,7 +52,14 @@ def reason(data):
 
 def public(thread):
     m = thread.memory
+    proposal = m.proposal or {}
     return dict(
+        decision_kind=proposal.get("operation") if m.decision and not m.receipt else None,
+        quantity=proposal.get("requested_quantity", proposal.get("quantity")),
+        replace_dish_id=proposal.get("replace_dish_id"),
+        proposed_limits=proposal.get("limits") if proposal.get("operation") == "revise" else None,
+        filters=m.filters,
+        recovery_kind=m.operation.name if m.operation else None,
         revision=thread.revision,
         state=thread.state,
         decision_id=str(m.decision) if m.decision else None,
