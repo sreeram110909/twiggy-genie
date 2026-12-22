@@ -100,7 +100,7 @@ class Identity:
                 .select_from(AuthToken)
                 .where(AuthToken.demo_inference_until > since)
             )
-            if grants >= setting("GENIE_DEMOS_PER_DAY", 24):
+            if grants >= setting("GENIE_DEMOS_PER_DAY", 16):
                 return None
             user = User(
                 account_type="evaluation", diet="veg", allergens=["peanut"], budget_paise=50000

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from business_logic.identity import Principal
+from business_logic.inference import Budget
 from intelligence.mcp_client import delegated
 from intelligence.responses import public
 from intelligence.schemas import Thread
@@ -44,6 +45,8 @@ def configure(app):
 
     app.state.workflow = workflow()
     app.state.providers = Providers()
+    if os.getenv("GENIE_GEMINI_ENABLED") != "1":
+        app.state.providers.order = ("groq",)
     app.state.turn_timeout = setting("GENIE_TURN_TIMEOUT_SECONDS", 30, 50)
     app.include_router(router)
 
@@ -111,7 +114,12 @@ async def chat(event: ChatEvent, request: Request, who: Principal = Depends(sess
         yield frame(dict(type="turn_started", revision=thread.revision))
         try:
             async with asyncio.timeout(app.state.turn_timeout), delegated(app, who) as call:
-                turn = Turn(thread, event, app.state.providers if who.demo else None, call, persist)
+                provider = None
+                if who.demo and (not who.guest or os.getenv("GENIE_TRY_ENABLED", "1") == "1"):
+                    provider = app.state.providers.for_event(
+                        Budget(sessions, who.user_id, who.token_id, event.event_id)
+                    )
+                turn = Turn(thread, event, provider, call, persist)
                 async for update in app.state.workflow.astream(
                     {"turn": turn},
                     config={"recursion_limit": 20},

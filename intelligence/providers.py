@@ -4,6 +4,13 @@ import asyncio
 import logging
 import os
 import time
+from contextvars import ContextVar
+from copy import copy
+from importlib.util import find_spec
+
+import httpx
+
+from persistence.database import setting
 
 from .prompts import SYSTEM, sanitized
 from .schemas import Intent
@@ -34,12 +41,32 @@ def failure(exc):
     return "rejected"
 
 
+# Both async SDKs use HTTPX. No HTTP method is allowed outside a scoped invocation.
+_dispatch = ContextVar("provider_dispatch")
+
+
+async def before_send(request):
+    await _dispatch.get()()
+
+
 class Providers:
+    budget = None
+
+    def for_event(self, budget):
+        # Keep one set of clients and one semaphore. Only the budget is request-specific.
+        bound = copy(self)
+        bound.budget = budget
+        return bound
+
     def __init__(self):
         self.names = {
             "gemini": os.getenv("GEMINI_MODEL", "gemini-3.6-flash"),
             "groq": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
         }
+        primary = os.getenv("GENIE_PRIMARY", "groq")
+        if primary not in self.names:
+            raise RuntimeError("Invalid GENIE_PRIMARY")
+        self.order = (primary, "gemini" if primary == "groq" else "groq")
         self.clients = {}
         self.slot = asyncio.Semaphore(1)
         self.cooldown = {}
@@ -50,6 +77,9 @@ class Providers:
 
             google = provider == "gemini"
             key = os.environ[provider.upper() + "_API_KEY"]
+            hooks = {"request": [before_send]}
+            if google and find_spec("aiohttp"):
+                raise RuntimeError("Gemini metering requires HTTPX")
             model = init_chat_model(
                 self.names[provider],
                 model_provider="google_genai" if google else "groq",
@@ -57,9 +87,16 @@ class Providers:
                 max_retries=1 if google else 0,
                 max_tokens=1024,
                 **(
-                    {"thinking_level": "minimal", "vertexai": False}
+                    {
+                        "thinking_level": "minimal",
+                        "vertexai": False,
+                        "client_args": {"event_hooks": hooks},
+                    }
                     if google
-                    else {"reasoning_effort": "low"}
+                    else {
+                        "reasoning_effort": "low",
+                        "http_async_client": httpx.AsyncClient(event_hooks=hooks),
+                    }
                 ),
             )
             self.clients[provider] = model.with_structured_output(
@@ -75,50 +112,77 @@ class Providers:
         prompt = [("system", SYSTEM), ("human", f"Current step {state}. Request {clean}")]
         if self.slot.locked():
             raise Unavailable("busy")
+        result = "interpretation_failed"
         async with self.slot:
-            for provider in ("gemini", "groq"):
+            for index, provider in enumerate(self.order):
                 if self.cooldown.get(provider, 0) > time.monotonic():
                     continue
-                start = time.monotonic()
-                stat = dict(
-                    provider=provider, model=self.names[provider], fallback=provider == "groq"
+                if (
+                    provider not in self.clients
+                    and not os.getenv(provider.upper() + "_API_KEY", "").strip()
+                ):
+                    continue
+                result = await self.attempt(provider, bool(index), prompt, metrics)
+                if isinstance(result, Intent):
+                    return result
+                if result not in ("rate_limit", "timeout", "temporary", "provider_quota"):
+                    raise Unavailable(result)
+        raise Unavailable(result)
+
+    async def attempt(self, provider, fallback, prompt, metrics):
+        sent = False
+        denial = None
+
+        async def reserve():
+            nonlocal sent, denial
+            if sent:
+                raise PermissionError("Retry disabled")
+            if not self.budget:
+                raise PermissionError("Missing dispatch budget")
+            # Do not let a wrapped quota or database error trigger another provider.
+            denial = "accounting"
+            denial = await self.budget.reserve(provider)
+            if denial:
+                raise PermissionError("Dispatch unavailable")
+            sent = True
+
+        stat = dict(provider=provider, model=self.names[provider], fallback=fallback)
+        start = time.monotonic()
+        token = _dispatch.set(reserve)
+        try:
+            client = await asyncio.to_thread(self.client, provider)
+            seconds = setting(
+                "GENIE_FALLBACK_TIMEOUT_SECONDS" if fallback else "GENIE_MODEL_TIMEOUT_SECONDS",
+                7 if fallback else 6,
+                20,
+            )
+            async with asyncio.timeout(seconds):
+                reply = await client.ainvoke(
+                    prompt, **({"use_interactions_api": False} if provider == "gemini" else {})
                 )
+            usage = reply["raw"].usage_metadata or {}
+            stat.update(input=usage.get("input_tokens"), output=usage.get("output_tokens"))
+            parsed = reply["parsed"]
+            if not isinstance(parsed, Intent) or reply.get("parsing_error"):
+                raise ValueError("Invalid interpretation")
+            stat["result"] = "ok"
+            return parsed
+        except Exception as exc:
+            kind = denial or failure(exc)
+            stat["result"] = kind
+            if kind == "rate_limit":
+                headers = getattr(getattr(exc, "response", None), "headers", {})
+                delay = headers.get("retry-after", "")
+                self.cooldown[provider] = time.monotonic() + (
+                    max(1, int(delay)) if delay.isdigit() and len(delay) < 9 else 60
+                )
+            return kind
+        finally:
+            _dispatch.reset(token)
+            stat.setdefault("result", "cancelled")
+            stat["ms"] = round((time.monotonic() - start) * 1000)
+            if sent and self.budget:
+                await self.budget.finish(stat)
+            if not denial:
                 metrics.append(stat)
-                try:
-                    google = provider == "gemini"
-                    client = await asyncio.to_thread(self.client, provider)
-                    async with asyncio.timeout(
-                        int(
-                            os.getenv(
-                                "GENIE_MODEL_TIMEOUT_SECONDS"
-                                if google
-                                else "GENIE_FALLBACK_TIMEOUT_SECONDS",
-                                "10" if google else "7",
-                            )
-                        )
-                    ):
-                        reply = await client.ainvoke(
-                            prompt, **({"use_interactions_api": False} if google else {})
-                        )
-                    usage = reply["raw"].usage_metadata or {}
-                    stat.update(input=usage.get("input_tokens"), output=usage.get("output_tokens"))
-                    parsed = reply["parsed"]
-                    if not isinstance(parsed, Intent) or reply.get("parsing_error"):
-                        raise ValueError("Invalid interpretation")
-                    stat["result"] = "ok"
-                    return parsed
-                except Exception as exc:
-                    kind = failure(exc)
-                    stat["result"] = kind
-                    if kind == "rejected":
-                        break
-                    if kind == "rate_limit":
-                        headers = getattr(getattr(exc, "response", None), "headers", {})
-                        delay = headers.get("retry-after", "")
-                        self.cooldown[provider] = time.monotonic() + (
-                            int(delay) if delay.isdigit() else 60
-                        )
-                finally:
-                    stat["ms"] = round((time.monotonic() - start) * 1000)
-                    log.info("interpretation %s", stat)
-        raise Unavailable("interpretation_failed")
+                log.info("interpretation %s", stat)

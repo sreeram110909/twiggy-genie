@@ -26,6 +26,8 @@ healthy rolls salads biryanis dosas desserts pizza burger roti soup sweet sweets
 
 
 def sanitized(text):
+    # Mask grouped phone/card numbers and addresses before splitting into allowed words.
+    text = re.sub(r"\S+@\S+|https?://\S+|(?:\d[ .()-]*){7,}", " private ", text, flags=re.I)
     words = re.findall(r"[a-z']+|[0-9]+(?:[.][0-9]+)?", text.lower())
     return " ".join(
         w if w in WORDS or re.fullmatch(r"[0-9]{1,4}(?:[.][0-9]{1,2})?", w) else "_" for w in words

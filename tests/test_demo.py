@@ -90,3 +90,138 @@ async def test_two_fresh_guests(demo, app):
         assert (await demo.post("/api/auth/logout")).status_code == 204
         assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
         assert (await demo.get("/api/chat")).json() == empty
+
+
+@pytest.fixture
+async def guest(demo, app, monkeypatch):
+    # Avoid interference from previous tests on a reused disposable database.
+    for key in ("GROQ_RPD", "GROQ_RPM", "GROQ_TPM", "GROQ_TPD", "GEMINI_RPD", "GEMINI_RPM"):
+        monkeypatch.setenv("GENIE_" + key, "999999")
+    # All vendor I/O must be mocked even if the SDK changes HTTP implementation.
+    import asyncio
+
+    original = asyncio.BaseEventLoop.create_connection
+
+    async def local_only(self, factory, host=None, port=None, **kwargs):
+        if host not in ("localhost", "127.0.0.1", "::1"):
+            pytest.fail("Unexpected network in offline test")
+        return await original(self, factory, host, port, **kwargs)
+
+    monkeypatch.setattr(asyncio.BaseEventLoop, "create_connection", local_only)
+    monkeypatch.setenv("GOOGLE_GENAI_HTTP_CLIENT", "httpx")
+    monkeypatch.setenv("GEMINI_API_KEY", "offline-test")
+    assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
+    return await app.state.identity.resolve(demo.cookies[app.state.cookie], "web")
+
+
+def rows(db, guest):
+    with db.connect() as c:
+        return c.execute(
+            text(
+                "select provider,outcome,event_id from inference_usage where user_id=:user order by started_at"
+            ),
+            dict(user=guest.user_id),
+        ).all()
+
+
+async def test_fallback_metering(app, demo, guest, monkeypatch, db):
+    from intelligence.providers import Providers
+    from intelligence.resolver import simple
+
+    monkeypatch.setenv("GENIE_USER_RPD", "1")
+    app.state.providers.order = ("gemini", "groq")
+    calls = []
+
+    async def transport(self, request):
+        assert app.state.engine.pool.checkedout() == 0
+        calls.append(request.url.host)
+        if len(calls) == 1:
+            return httpx.Response(
+                503,
+                json={
+                    "error": {
+                        "code": 503,
+                        "message": "temporarily unavailable",
+                        "status": "UNAVAILABLE",
+                    }
+                },
+            )
+        value = simple("add", preference="spicy").model_dump_json()
+        return httpx.Response(
+            200,
+            json=dict(
+                id="test",
+                model="openai/gpt-oss-20b",
+                choices=[
+                    dict(
+                        index=0, message=dict(content=value, role="assistant"), finish_reason="stop"
+                    )
+                ],
+                usage=dict(prompt_tokens=510, completion_tokens=62, total_tokens=572),
+            ),
+        )
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
+    result = await send(demo, "order something spicy under 300")
+    records = rows(db, guest)
+    assert [r[:2] for r in records] == [("gemini", "temporary"), ("groq", "ok")], (
+        calls,
+        result["usage"],
+    )
+    assert len(calls) == 2 and records[0].event_id == records[1].event_id
+    assert result["conversation"]["preview"]
+    app.state.providers = Providers()
+    stopped = await send(demo, "show me a spicy dosa", 1)
+    assert not stopped["usage"] and len(calls) == 2 and rows(db, guest) == records
+    await send(demo, "no", 2)
+    assert len(calls) == 2
+
+
+async def test_provider_outage_and_limit_leave_mcp_available(
+    app, demo, guest, monkeypatch, db, mcp_client
+):
+    import asyncio
+
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def transport(self, request):
+        started.set()
+        await release.wait()
+        raise httpx.ReadTimeout("offline")
+
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
+    job = asyncio.create_task(send(demo, "show me spicy dosa under 200"))
+    await asyncio.wait_for(started.wait(), 12)
+    try:
+        async with mcp_client() as (call, session, _):
+            assert len((await session.list_tools()).tools) == 8
+            assert not (await call("view_cart"))["cart"]["items"]
+    finally:
+        release.set()
+    result = await job
+    assert not result["conversation"]["preview"]
+    assert [r[:2] for r in rows(db, guest)] == [("groq", "timeout")]
+    monkeypatch.setenv("GENIE_GROQ_RPD", "1")
+    assert not (await send(demo, "find dosa", 1))["usage"]
+    async with mcp_client() as (call, _, _):
+        await call("add_to_cart", dish_id="D0001")
+        await call("preview_order", expected="previewed")
+    assert len(rows(db, guest)) == 1
+
+
+async def test_atomic_reservations_and_replay(guest, db, app, monkeypatch):
+    import asyncio
+    from business_logic.inference import Budget
+
+    monkeypatch.setenv("GENIE_USER_RPM", "1")
+
+    def new():
+        return Budget(app.state.identity.sessions, guest.user_id, guest.token_id, uuid4())
+
+    a, b = new(), new()
+    result = await asyncio.gather(a.reserve("groq"), b.reserve("groq"))
+    assert result.count(None) == result.count("user_quota") == 1
+    assert await (a, b)[result.index(None)].reserve("groq") == "duplicate"
+    assert len(rows(db, guest)) == 1
+    await app.state.identity.revoke(guest.user_id, guest.token_id, "web")
+    assert await new().reserve("groq") == "session"

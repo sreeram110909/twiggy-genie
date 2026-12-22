@@ -122,8 +122,11 @@ async def understand(state: Flow):
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
         try:
             t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)
-        except Unavailable:
-            t.problem = "Language service unavailable. Please repeat the request. Your restrictions are retained."
+        except Unavailable as exc:
+            if str(exc) in ("user_quota","provider_quota","rate_limit"):
+                t.problem = "Live language limit reached. Your restrictions are retained. Try ‘cart’, ‘menu R007’ or ‘add D0001’."
+            else:
+                t.problem = "Language service unavailable. Your restrictions are retained. Try ‘cart’ or ‘menu R007’."
     return state
 
 

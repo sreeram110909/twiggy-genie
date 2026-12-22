@@ -36,7 +36,11 @@ async def main():
         from interfaces.chat import configure
 
         os.environ.update(
-            GENIE_ENABLED="1", GEMINI_API_KEY="offline-test", GROQ_API_KEY="offline-test"
+            GENIE_ENABLED="1",
+            GENIE_PRIMARY="gemini",
+            GENIE_GEMINI_ENABLED="1",
+            GEMINI_API_KEY="offline-test",
+            GROQ_API_KEY="offline-test",
         )
         configure(app)
         sample("Graph")

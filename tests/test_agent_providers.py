@@ -9,6 +9,11 @@ from intelligence.resolver import simple
 pytestmark = pytest.mark.anyio
 
 
+@pytest.fixture(autouse=True)
+def gemini_first(monkeypatch):
+    monkeypatch.setenv("GENIE_PRIMARY", "gemini")
+
+
 def success():
     return dict(
         raw=SimpleNamespace(usage_metadata={"input_tokens": 12, "output_tokens": 5}),
@@ -56,3 +61,10 @@ async def test_unsafe_or_down(bad):
     with pytest.raises(Unavailable):
         await p.interpret("order dosa", "IDLE", [])
     assert fallback.await_count == int(bad == "both")
+
+
+async def test_grouped_contacts_are_not_sent():
+    from intelligence.prompts import sanitized
+    clean=sanitized("find dosa for 111-222-3333 at test@paneer.in https://private.invalid/456")
+    assert "dosa" in clean
+    assert not any(value in clean for value in ("111","222","3333","paneer","456"))

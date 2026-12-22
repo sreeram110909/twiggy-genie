@@ -102,7 +102,7 @@ async def demo(form: Consent, request: Request, response: Response):
     if (
         not hasattr(state, "providers")
         or os.getenv("GENIE_TRY_ENABLED", "1") != "1"
-        or not any(os.getenv(k, "").strip() for k in ("GROQ_API_KEY", "GEMINI_API_KEY"))
+        or not any(os.getenv(k.upper() + "_API_KEY", "").strip() for k in state.providers.order)
     ):
         raise HTTPException(503, "Demo unavailable")
     if await state.identity.resolve(request.cookies.get(state.cookie, ""), "web"):
