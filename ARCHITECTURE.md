@@ -3,7 +3,7 @@
 **India AI Open · Round 2 · AI Engineer · Build**  
 **Design baseline · 21 December 2026 · All schedule times in IST**
 
-> **Status · 22 December 2026** — [Phase 4 MCP](docs/PHASE_4.md) exposes the eight commerce tools on Northflank. Authenticated REST and MCP share [Phase 3 commerce](docs/PHASE_3.md), the [Phase 2 identities](docs/PHASE_2.md) and the existing PostgreSQL catalogue. The [Phase 1](docs/PHASE_1.md) diagnostic tool has been removed. The agent, UI, streaming and official evaluation remain planned.
+> **Status · 23 December 2026** — [Phase 4 MCP](docs/PHASE_4.md) exposes the eight commerce tools on Northflank. Authenticated REST and MCP share [Phase 3 commerce](docs/PHASE_3.md), the [Phase 2 identities](docs/PHASE_2.md) and the existing PostgreSQL catalogue. The [Phase 1](docs/PHASE_1.md) diagnostic tool has been removed. [Phase 5](docs/PHASE_5.md) adds the chat API and streamed tool events. The React UI and official evaluation remain planned.
 
 A diner should be able to say “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian” in Genie or another MCP-capable assistant. Twiggy should find a dish that satisfies the entire request, show the payable amount and wait for approval. If a later edit breaks the request, the user should understand why and keep control of the cart.
 
@@ -141,7 +141,7 @@ erDiagram
 
 ### Table responsibilities and principal fields
 
-The first ten tables are live. [Models](persistence/models.py) and [revision 0002](persistence/migrations/versions/0002_commerce.py) specify the commerce columns and constraints. Conversations remain planned.
+The eleven application tables are live. [Models](persistence/models.py) and [revision 0002](persistence/migrations/versions/0002_commerce.py) specify the commerce columns and constraints. [Revision 0003](persistence/migrations/versions/0003_conversations.py) adds one conversation per owner. The unique user key indexes lookups. The confirmation link is nullable. The database checks the six states and a nonnegative revision.
 
 | Table | Principal fields | Invariant |
 |---|---|---|
@@ -269,7 +269,7 @@ The independent checks produced 212 offers without a qualifying dish. This justi
 
 ### Phase 2 implementation
 
-The [API reference](README.md#registered-users) lists the current routes. This phase implements the first five application tables in section 3. Alembic tracks revision `0001` separately. Revision `0002` adds five commerce tables. The conversations table is deferred. The approved identity and database decisions are as follows.
+The [API reference](README.md#registered-users) lists the current routes. This phase implements the first five application tables in section 3. Alembic tracks revision `0001` separately. Revision `0002` adds five commerce tables. Revision `0003` adds the conversation table. The approved identity and database decisions are as follows.
 
 - Use case-insensitive usernames, Argon2id password hashes and separate 24-hour web and MCP credentials. Both lifetimes are configurable. Login sets a host-only cookie. Browser writes require the exact origin and a custom CSRF header. A logged-in owner can create and revoke personal MCP credentials. Logout revokes only the current web session.
 - Use a database digest lookup per request. Release the lookup connection before invoking the handler. Attach the principal to this request only. All owner-specific queries use its user ID. Lock the user row while changing relevant preferences or the active delivery address. Increment the version once for a material change. A partial unique index allows at most one default address.
@@ -479,6 +479,14 @@ Never hold locks while waiting for the model or a human. On an uncertain network
 
 ## 8. Agent architecture
 
+### Implemented Phase 5 boundaries
+
+- `POST /api/chat` accepts an authenticated browser event and streams typed event names over SSE. `GET /api/chat` reloads the saved decision and uses MCP to read the current basket and known order. A refresh cannot place an order.
+- [Conversation storage](persistence/conversations.py) locks one row to claim a revision and writes the intended mutation before calling a tool. It keeps 32 event IDs, eight recent action and response entries, a decision ID distinct from the private confirmation, and the last verified receipt. There are no locks across network calls.
+- [The client](intelligence/mcp_client.py) uses the official Python SDK with HTTPX ASGI transport through the same authenticated `/mcp` route. It verifies the eight tools for every session. The private credential expires within 60 seconds and is deleted on exit. The independent public HTTPS endpoint remains available.
+- [Python routing](intelligence/decisions.py) allows at most six tool calls per turn. A lost purchase result requires a deliberate same-confirmation retry. The server can return an existing order. An uncertain edit is checked by reading the basket. See [tests and trade-offs](docs/PHASE_5.md).
+- The selected primary is `gemini-3.6-flash` and the fallback is Groq `openai/gpt-oss-20b`. A registered username selected through `GENIE_DEMO_USERNAME` is required for real inference. An absent or different login cannot send text to either provider. Use synthetic adult demo data only. A small vocabulary filter masks unfamiliar terms. It cannot prove anonymity. The UI, push tracking and full evaluation remain separate milestones.
+
 ### Five responsibilities in one short LangGraph workflow
 
 Start a new graph invocation for each user turn. Load the conversation record, process the turn, save the resulting context and return. PostgreSQL holds the pending state while the user decides. No suspended graph, `interrupt()` or separate LangGraph checkpoint tables are required.
@@ -579,7 +587,7 @@ flowchart TD
     G --> I["Authorised MCP calls"]
 ```
 
-- Initialize models through LangChain `init_chat_model`. Select provider and model through server configuration. Keep Gemini Flash as the proposed primary and a compatible Groq model as the backup.
+- Initialize models through LangChain `init_chat_model`. Select provider and model through server configuration. Use Gemini Flash as the primary and the validated Groq model as the backup.
 - Supply the corresponding provider integrations and credentials. Verify both models against the same intent schema, multilingual examples and validation rules before enabling fallback. A configuration switch alone does not guarantee compatibility.
 - Use a finite timeout and bounded retries for eligible timeouts, temporary service errors and rate limits. Respect provider retry guidance and stop at the turn deadline.
 - Retry only the failed interpretation or formatting step. Never restart a completed cart mutation or checkout because a model failed to generate its final sentence.
@@ -795,6 +803,7 @@ The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public 
 - [x] Phase 2 — Verify distinct users, addresses and credentials for identical inputs. Test cross-owner access and concurrent MCP requests. See [verification evidence](docs/PHASE_2.md#verified-results).
 - [x] Phase 3 — Applied revision `0002` through the dashboard. Verified live discovery, constrained carts, stale rejection, normal and high-value placement, retry, tracking and cancellation. See [test evidence](docs/PHASE_3.md#verified-results).
 - [x] Phase 4 — Verified the eight discovered schemas and all eight remote tools with fresh evaluator credentials. See [Phase 4 results](docs/PHASE_4.md#verified-results).
+- [x] Phase 5 — Applied additive revision `0003` through the dashboard. Verified streamed receipts, revision recovery and live fallback. The pod reached its memory cap with zero recorded OOM kills. See [chat verification](docs/PHASE_5.md#verified-results) for the scope of local, CI and live checks.
 - [ ] Phase 6 — Verify SSE chat responses stream incrementally through the host. Check that a browser refresh does not repeat an order.
 
 ### Configuration and delivery

@@ -2,14 +2,16 @@
 
 India AI Open Round 2 · AI Engineer · Build
 
-**Phase 4 is live.** Connect a Streamable HTTP client to
+**Phase 5 is live for a restricted synthetic demo.** The authenticated
+chat API streams tool progress and verified receipts. Connect an MCP client to
 `https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/mcp` with a per-user bearer.
 All eight [MCP tools](#mcp-tool-reference) and the authenticated [commerce
 REST API](#commerce-api) share one FastAPI service and private PostgreSQL.
-Purchases are simulated. The Genie agent, UI and official evaluation remain
-future work. There is no home page yet.
+Purchases are simulated. [Genie chat](#genie-chat) uses those same tools.
+The React interface and official evaluation remain future work. There is no home page yet.
 
-Read the [Phase 4 verification report](docs/PHASE_4.md),
+Read the [Phase 5 implementation and evidence](docs/PHASE_5.md),
+[Phase 4 verification report](docs/PHASE_4.md),
 [Phase 3 commerce guide](docs/PHASE_3.md),
 [architecture](ARCHITECTURE.md), [Phase 2 identity guide](docs/PHASE_2.md)
 and [historical Phase 1 checks](docs/PHASE_1.md). The shared Phase 1
@@ -252,6 +254,30 @@ For a repeatable browser-session walkthrough against disposable PostgreSQL,
 run `python -m pytest -q tests/test_commerce_api.py tests/test_checkout.py`
 after local setup. See [Phase 3 evidence and limitations](docs/PHASE_3.md).
 
+## Genie chat
+
+The chat API uses the registered user's session cookie. The [walkthrough](docs/PHASE_5.md)
+includes an HTTP client example, events, failure cases, measurements and release status.
+Local chat is off by default. Set `GENIE_ENABLED=1` before starting Uvicorn.
+Use only synthetic data for an eligible adult demo. To permit real inference for one
+pre-registered demo login, set `GENIE_DEMO_USERNAME` and both server-side keys
+from [.env.example](.env.example) privately. Do not put a password in the server
+environment. All other logins can use deterministic commands without sending
+data to a model. MCP and REST commerce work independently of model availability.
+
+1. Sign in and `GET /api/chat`. Record `conversation.revision`.
+2. `POST /api/chat` with the same cookie, exact `Origin`, `X-Twiggy-CSRF: 1` and
+   JSON containing a fresh `event_id` UUID, `expected_revision` and `message`.
+   Try `add D2114` for a compatible Bengaluru test account.
+3. Consume the `text/event-stream` response. Display tool progress and the
+   verified preview. After a user decision send a new turn with `action` and
+   the current `decision_id` instead of `message`. Buttons support `select`
+   with a 1-based `option`, `approve`, `decline` and explicit `retry`.
+4. On HTTP 409, interruption or refresh, read the conversation again.
+   Never replay a write on reconnect. A switch or budget change only changes
+   the basket proposal. A purchase needs its own decision. Above ₹2,000 the
+   second approval uses a fresh decision ID.
+
 ## Local setup and checks
 
 Use Python 3.11 and a **disposable PostgreSQL 18 database named `twiggy_test`**
@@ -302,8 +328,8 @@ Stop Uvicorn with Ctrl+C. Clear sensitive variables with
 Pushes and pull requests exercise migrations, PostgreSQL tests and the Docker
 container. The manual `gh workflow run ci.yml --ref main` check tests public
 readiness and missing-bearer rejection from GitHub without credentials.
-Phase 4 uses the existing database without a migration. See the
-[release notes](docs/PHASE_4.md#release-and-recovery) for verification steps.
+Phase 5 adds `conversations` through revision `0003`. See the
+[release notes](docs/PHASE_5.md#release-and-recovery) before deploying.
 
 ## AI usage log
 
@@ -337,3 +363,9 @@ Phase 4 uses the existing database without a migration. See the
 | 22 Dec 2026 | Codex | Replaced diagnostic ping with eight typed MCP tools using shared commerce logic. Fixed reflected malformed input and checked exact paise amounts and both response channels. |
 | 22 Dec 2026 | Codex | Added MCP scenarios T01–T15, authentication, rollback, concurrency and Docker restart checks. Ran 189 tests locally and in Actions, plus 46 MCP tests with one pool connection. |
 | 22 Dec 2026 | Codex | Verified public Inspector flows with fresh evaluator and personal credentials, recorded a timeout and successful replay, measured resource use, tested both README paths and prepared the Phase 4 walkthrough. |
+| 22 Dec 2026 | Codex | Measured dependencies under the sandbox limits, compared HTTPS and ASGI MCP, and added migration 0003, temporary delegated credentials, five LangGraph nodes and streaming chat. |
+| 22 Dec 2026 | Codex | Exercised synthetic Gemini and Groq requests, provider failures, the official intent families and injection rows. Restricted real inference to the approved demo login. Tested consent, interrupted writes and concurrent tabs. |
+| 22 Dec 2026 | Codex | Verified the dashboard migration and schema check, corrected a count query, documented resource measurements, failures and the Phase 5 walkthrough. |
+| 22 Dec 2026 | Codex | Verified Northflank chat, English and Hinglish fallback, a non-demo account, ₹2,058 refusal and reapproval, eight remote Inspector tools and live memory pressure. |
+| 23 Dec 2026 | Codex | Reconnected to saved state, exercised the documented client example, reproduced a spice and dish-name mismatch with a personal bearer, revoked it and tested the correction. |
+| 23 Dec 2026 | Codex | Ran 258 tests, then repeated the 69 chat checks with a single database connection. Recorded production evidence and limits in the walkthrough report. |
