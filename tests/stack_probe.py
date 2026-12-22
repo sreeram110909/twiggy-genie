@@ -113,12 +113,25 @@ async def main():
                 ),
             ):
                 for revision, message in enumerate(["order something spicy under 300", "no"]):
-                    r = await client.post(
-                        "/api/chat",
-                        json=dict(
-                            event_id=str(uuid4()), expected_revision=revision, message=message
-                        ),
-                    )
+                    async with httpx.AsyncClient(
+                        transport=httpx.ASGITransport(app=app),
+                        base_url=app.state.origin,
+                        headers={"Origin": app.state.origin, "X-Twiggy-CSRF": "1"},
+                    ) as other:
+                        start = perf_counter()
+                        r, login = await asyncio.gather(
+                            client.post(
+                                "/api/chat",
+                                json=dict(
+                                    event_id=str(uuid4()),
+                                    expected_revision=revision,
+                                    message=message,
+                                ),
+                            ),
+                            other.post("/api/auth/login", json=credentials),
+                        )
+                        assert login.status_code == 204
+                        print("Concurrent login + chat ms", round((perf_counter() - start) * 1000))
                     events = [
                         json.loads(line[6:])
                         for line in r.text.splitlines()
@@ -131,9 +144,8 @@ async def main():
                     else:
                         assert any(e.get("status") == "confirmation_declined" for e in events)
                     sample("Integrated chat")
-        await asyncio.to_thread(app.state.identity.passwords.hash, "synthetic")
         assert app.state.engine.pool.checkedout() == 0
-        sample("Argon2")
+        sample("Released")
 
 
 if __name__ == "__main__":

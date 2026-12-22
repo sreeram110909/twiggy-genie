@@ -81,7 +81,7 @@ jobs:
         shell: bash
         run: |
           export PUBLIC_ORIGIN=http://127.0.0.1:8000
-          docker run -d --name twiggy --network host --memory=256m --cpus=0.1 \
+          docker run -d --name twiggy --network host --memory=256000000 --memory-swap=256000000 --cpus=0.1 -e GENIE_ENABLED=1 \
             -e PORT=8000 -e PUBLIC_ORIGIN -e DATABASE_URL -e PGSSLROOTCERT=/tmp/test.crt \
             -v "$PGSSLROOTCERT:/tmp/test.crt:ro" twiggy-genie
           # Cold start on a tenth of a CPU can take several seconds.
@@ -89,7 +89,7 @@ jobs:
             "$PUBLIC_ORIGIN/health" | jq -e '.status == "ok"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PUBLIC_ORIGIN/mcp")" = 401
           python - <<'PYTHON'
-          import os, secrets, subprocess, time
+          import os, secrets, subprocess, time, uuid
           import httpx
 
           origin = os.environ["PUBLIC_ORIGIN"]
@@ -123,6 +123,12 @@ jobs:
                   return client.post("/api/orders/place", json={"confirmation_id":key}).json()
               result = place()
               assert result["status"] == "order_placed"
+              def chat(message, revision):
+                  r = client.post("/api/chat", json=dict(event_id=str(uuid.uuid4()), expected_revision=revision, message=message))
+                  assert r.status_code == 200 and "event: turn_completed" in r.text
+              chat("add D0001", 0)
+              snapshot = client.get("/api/chat").json()["conversation"]
+              assert snapshot["state"] == "AWAITING_CONFIRMATION"
               subprocess.run(["docker","restart","twiggy"], check=True)
               for _ in range(45):
                   try:
@@ -133,6 +139,10 @@ jobs:
                   time.sleep(1)
               else:
                   raise RuntimeError("Readiness did not recover")
+              assert client.get("/api/chat").json()["conversation"] == snapshot
+              chat("no", 1)
+              assert client.get("/api/chat").json()["conversation"]["state"] == "IDLE"
+              print("Chat restart preserved receipt and accepted decline")
               assert place() == result
               order = client.get("/api/orders/" + result["order_id"]).json()
               assert order["items"][0]["dish_id"] == "D0001" and order["total"] == "343.00"

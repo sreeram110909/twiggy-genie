@@ -1,6 +1,7 @@
 FROM python:3.11-slim
 
 WORKDIR /app
+ENV MALLOC_ARENA_MAX=2 MALLOC_MMAP_THRESHOLD_=131072
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 # libpq bundled with psycopg must use the image CA bundle for verify-full.
 ENV PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
