@@ -137,7 +137,7 @@ def start(t):
     if t.command != "interpret":
         t.answer = "No action taken. Please review the current decision."
         return
-    if t.intent and t.intent.intent in {"track", "cancel"}:
+    if not t.problem and t.intent and t.intent.intent in {"track", "cancel"}:
         cancel = t.intent.intent == "cancel"
         if cancel and t.text not in {
             "cancel it",
@@ -157,7 +157,7 @@ def start(t):
             t.answer = "There is no identified placed order in this conversation."
             return
         return ("cancel_order" if cancel else "track_order"), dict(order_id=str(m.order_id))
-    if thread.confirmation and (not t.intent or t.intent.intent != "cart" or t.delta):
+    if thread.confirmation and (t.problem or not t.intent or t.intent.intent != "cart" or t.delta):
         t.editing = True
         return "preview_order", {"decline_confirmation_id": str(thread.confirmation)}
     return after_refusal(t)

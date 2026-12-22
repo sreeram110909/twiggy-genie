@@ -7,6 +7,8 @@ from sqlalchemy.dialects.postgresql import insert
 
 from persistence.models import Conversation
 
+CLAIM_SECONDS = 65
+
 
 class Conflict(Exception):
     pass
@@ -25,7 +27,14 @@ def snapshot(row):
 async def read(sessions, owner):
     async with sessions() as db:
         row = await db.scalar(select(Conversation).where(Conversation.user_id == owner))
-        return snapshot(row) if row else {}
+        if not row:
+            return {}
+        record = snapshot(row)
+        if row.context.get("active"):
+            age = (await db.scalar(select(func.clock_timestamp()))) - row.updated_at
+            if age.total_seconds() >= CLAIM_SECONDS:
+                record["memory"] = dict(row.context, active=None)
+        return record
 
 
 async def claim(sessions, owner, event: UUID, revision: int):
@@ -44,7 +53,7 @@ async def claim(sessions, owner, event: UUID, revision: int):
             raise Conflict("duplicate_event")
         if revision != row.revision:
             raise Conflict("stale_revision")
-        if row.context.get("active") and (now - row.updated_at).total_seconds() < 65:
+        if row.context.get("active") and (now - row.updated_at).total_seconds() < CLAIM_SECONDS:
             raise Conflict("turn_in_progress")
         row.revision += 1
         row.context = {**row.context, "active": str(event), "events": (events + [str(event)])[-32:]}

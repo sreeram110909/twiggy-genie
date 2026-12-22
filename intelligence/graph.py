@@ -12,7 +12,16 @@ from langgraph.graph import END, START, StateGraph
 from . import decisions as router
 from .mcp_client import WRITES
 from .providers import Unavailable
-from .resolver import DISH, clean, constraints, deterministic, simple, tighten
+from .resolver import (
+    ALLERGY_QUESTION,
+    DISH,
+    NUT_QUESTION,
+    clean,
+    constraints,
+    deterministic,
+    simple,
+    tighten,
+)
 from .responses import LABELS, public
 from .schemas import Intent, Operation, Thread
 
@@ -59,15 +68,31 @@ async def understand(state: Flow):
     t = state["turn"]
     t.text = clean(t.event.message or "")
     t.command = router.command(t.event, t.thread)
+    if t.command == "unsafe" and not t.m.operation:
+        # Conditional approvals cannot purchase, even when a limit is recognizable.
+        t.command = "interpret"
+        t.delta, _ = constraints(t.text)
+        t.problem = "No approval accepted. What should I change before showing a new receipt?"
+        t.intent = simple("clarify")
     if t.command != "interpret" or t.m.operation:
         return state
-    t.delta, t.problem = constraints(t.text)
-    t.intent = deterministic(t.text)
-    if t.m.question == "restriction" and t.text in {"both", "peanuts", "tree nuts"}:
+    if not t.problem:
+        t.delta, t.problem = constraints(t.text)
+        t.intent = deterministic(t.text)
+    prior_allergy = t.m.unresolved_allergy
+    if t.problem in (ALLERGY_QUESTION, NUT_QUESTION):
+        t.m.unresolved_allergy = t.problem
+    elif prior_allergy == NUT_QUESTION and t.text in {"both", "peanuts", "tree nuts"}:
         labels = {"both": ["peanut", "tree_nut"], "peanuts": ["peanut"], "tree nuts": ["tree_nut"]}
         t.delta["exclude_allergens"] = labels[t.text]
         t.problem = None
         t.intent = simple("search")
+        t.m.unresolved_allergy = None
+    elif prior_allergy:
+        if t.delta.get("exclude_allergens") and not t.problem:
+            t.m.unresolved_allergy = None
+        else:
+            t.problem = prior_allergy
     if t.m.question == "line" and t.m.proposal:
         p = t.m.proposal
         t.intent = simple(p["operation"], quantity=p["quantity"])
@@ -82,7 +107,11 @@ async def understand(state: Flow):
     # A crash during interpretation must not leave the previous receipt actionable
     # at a looser limit. Keep its private reference so we can still decline it.
     updated = tighten(t.m.limits, t.delta)
-    if updated != t.m.limits or (t.problem and t.thread.confirmation):
+    if (
+        updated != t.m.limits
+        or prior_allergy != t.m.unresolved_allergy
+        or (t.problem and t.thread.confirmation)
+    ):
         t.m.limits = updated
         t.m.receipt = t.m.decision = None
         await t.persist(t.thread, False)

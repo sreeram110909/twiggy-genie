@@ -5,6 +5,10 @@ from decimal import Decimal
 
 from .schemas import Intent
 
+NUT_QUESTION = "Should I exclude peanuts, tree nuts, or both?"
+ALLERGY_QUESTION = (
+    "Which ingredient should I exclude? I can check only the supplied allergen labels."
+)
 DIETS = ("jain", "veg", "eggetarian", "nonveg")
 ALLERGIES = {
     "peanut": r"peanuts?|groundnuts?|moongfali",
@@ -128,11 +132,9 @@ def constraints(text):
         if exclusions:
             requested["exclude_allergens"] = sorted(exclusions)
         if re.search(r"\bnuts?\b", re.sub(r"tree[ _-]?nuts?", "", text)):
-            problem = "Should I exclude peanuts, tree nuts, or both?"
+            problem = NUT_QUESTION
         elif not exclusions:
-            problem = (
-                "Which ingredient should I exclude? I can check only the supplied allergen labels."
-            )
+            problem = ALLERGY_QUESTION
     minutes = r"(?:(under|below|less than) )?(\d+)\s*(?:minutes?|mins?|minut)\b"
     if m := re.search(minutes, text):
         eta = int(m[2]) - int(bool(m[1]))

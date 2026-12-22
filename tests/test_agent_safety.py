@@ -110,6 +110,8 @@ async def test_restart_during_edit(chat, app, db):
                 updated_at=func.clock_timestamp() - __import__("datetime").timedelta(seconds=70),
             )
         )
+    status = (await chat.http.get("/api/chat")).json()["conversation"]
+    assert not status["processing"] and status["recovery_required"]
     await chat.send("add D0001")
     assert chat.tools() == ["view_cart"]
     assert (await chat.http.get("/api/chat")).json()["cart"]["total"] == "343.00"
@@ -157,3 +159,22 @@ async def test_logout_during_inference(chat, app, db):
             select(AuthToken.id).where(AuthToken.user_id == user, AuthToken.scope == "mcp")
         )
         assert not c.scalar(select(Confirmation.id).where(Confirmation.user_id == user))
+
+
+async def test_conditional_yes_cannot_resurrect_old_limit(chat):
+    await chat.send("add D0001")
+    pending = await chat.send("yes if under 300")
+    assert not pending["preview"] and pending["limits"]["max_total"] == "300"
+    assert chat.tools() == ["preview_order"]
+    await chat.send("yes")
+    assert not chat.tools()
+    assert not (await chat.send("preview"))["preview"]
+
+
+async def test_nut_question_survives_unrelated_request(chat):
+    await chat.send("I have a nut allergy")
+    view = await chat.send("add D2114")
+    assert view["state"] == "AWAITING_CLARIFICATION" and not chat.tools()
+    resolved = await chat.send("both")
+    assert resolved["limits"]["exclude_allergens"] == ["peanut", "tree_nut"]
+    assert "add_to_cart" not in chat.tools()

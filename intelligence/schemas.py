@@ -53,6 +53,7 @@ class Memory(Strict):
     filters: dict = Field(default_factory=dict)
     options: list[dict] = Field(default_factory=list, max_length=5)
     question: str | None = None
+    unresolved_allergy: str | None = None
     proposal: dict | None = None
     last_dish: str | None = None
     order_id: UUID | None = None
