@@ -48,7 +48,7 @@ async def call(http, token):
         json={
             "jsonrpc": "2.0",
             "method": "tools/call",
-            "params": {"name": "ping", "arguments": {}},
+            "params": {"name": "view_cart", "arguments": {}},
             "id": 1,
         },
         headers={
@@ -143,7 +143,7 @@ async def test_owner_scoping_and_revocation(http, app):
         other.cookies.clear()
         other.cookies.set(COOKIE, token)
         assert (await other.get("/api/profile")).status_code == 401
-    assert (await call(http, token)).json()["result"]["structuredContent"] == {"message": "pong"}
+    assert (await call(http, token)).json()["result"]["structuredContent"]["cart"]["items"] == []
     assert (await http.delete(path)).status_code == 204
     assert (await call(http, token)).status_code == 401
     assert (await http.delete(path)).status_code == 404
@@ -298,7 +298,7 @@ async def test_concurrent_bearers_keep_their_owners(app, http, db):
     ) as client:
         responses = await asyncio.gather(*(call(client, t) for t in tokens * 4))
         assert all(
-            r.json()["result"]["structuredContent"] == {"message": "pong"} for r in responses
+            r.json()["result"]["structuredContent"]["cart"]["items"] == [] for r in responses
         )
 
 

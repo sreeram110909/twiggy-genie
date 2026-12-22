@@ -26,10 +26,8 @@ logger = logging.getLogger("uvicorn.error")
 
 def create_app() -> FastAPI:
     origin = public_origin()
-    mcp = create_mcp(origin)
     engine, sessions = runtime_pool()
     identity = Identity(sessions)
-    mcp_app = auth.BearerAuth(mcp.streamable_http_app(), identity)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -49,6 +47,8 @@ def create_app() -> FastAPI:
     app.state.preview_ttl = setting("CONFIRMATION_TTL_SECONDS", 300, 3600)
     app.state.max_quantity = setting("MAX_DISH_QUANTITY", 99, 999)
     app.state.transitions = schedule()
+    mcp = create_mcp(origin, app.state)
+    mcp_app = auth.BearerAuth(mcp.streamable_http_app(), identity)
 
     @app.middleware("http")
     async def log_request(request: Request, call_next):

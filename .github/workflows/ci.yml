@@ -72,7 +72,7 @@ jobs:
       - name: Fetch and checksum v1 in Pytest temporary storage and test against PostgreSQL
         run: python -m pytest -q -W error --tb=short
       - run: docker build -t twiggy-genie .
-      - name: Check Docker startup, health, authentication, ping and shutdown
+      - name: Check Docker startup, health, authentication, MCP checkout and shutdown
         shell: bash
         run: |
           export PUBLIC_ORIGIN=http://127.0.0.1:8000
@@ -83,19 +83,29 @@ jobs:
           curl -fsS --retry 40 --retry-delay 1 --retry-all-errors --max-time 3 \
             "$PUBLIC_ORIGIN/health" | jq -e '.status == "ok"'
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$PUBLIC_ORIGIN/mcp")" = 401
-          token=$(curl -fsS "$PUBLIC_ORIGIN/api/eval/token" -H 'Content-Type: application/json' \
-            -d '{"city":"Pune","diet":"veg","allergens":[],"budget":500}' | jq -er '.token')
-          test -n "$token"
-          printf 'Authorization: Bearer %s\n' "$token" | curl -fsS "$PUBLIC_ORIGIN/mcp" -H @- \
-            -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
-            -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ping","arguments":{}}}' \
-            | jq -e '.result.structuredContent == {"message":"pong"}'
           python - <<'PYTHON'
           import os, secrets, subprocess, time
           import httpx
 
           origin = os.environ["PUBLIC_ORIGIN"]
           with httpx.Client(base_url=origin, headers={"Origin":origin,"X-Twiggy-CSRF":"1"}, timeout=20) as client:
+              profile = dict(city="Bengaluru", diet="veg", allergens=[], budget=3000)
+              bearer = client.post("/api/eval/token", json=profile).json()["token"]
+              headers = {"Authorization":"Bearer "+bearer,"Accept":"application/json, text/event-stream"}
+              def rpc(method, **params):
+                  message = dict(jsonrpc="2.0", id=1, method=method, params=params)
+                  return client.post("/mcp", headers=headers, json=message).json()["result"]
+              def tool(name, **arguments):
+                  response = rpc("tools/call", name=name, arguments=arguments)
+                  return response["structuredContent"]
+              tools = rpc("tools/list")["tools"]
+              assert len(tools) == 8 and all(t["inputSchema"] and t["outputSchema"] for t in tools)
+              assert tool("add_to_cart",dish_id="D0001",quantity=6)["status"] == "ok"
+              declined = tool("preview_order")["confirmation_id"]
+              assert tool("preview_order",decline_confirmation_id=declined)["status"] == "confirmation_declined"
+              pending = tool("preview_order")["confirmation_id"]
+              challenge = tool("place_order",confirmation_id=pending)
+              assert challenge["status"] == "requires_high_value_approval"
               credentials = dict(username=secrets.token_hex(10), password=secrets.token_urlsafe())
               address = dict(city="Bengaluru", latitude=12.975, longitude=77.558,
                              label="Test", address_text="Synthetic address")
@@ -121,6 +131,13 @@ jobs:
               assert place() == result
               order = client.get("/api/orders/" + result["order_id"]).json()
               assert order["items"][0]["dish_id"] == "D0001" and order["total"] == "343.00"
+              assert tool("place_order",confirmation_id=declined)["status"] == "stale_preview"
+              assert tool("place_order",confirmation_id=pending) == challenge
+              approved = dict(confirmation_id=pending,high_value_approved=True)
+              purchase = tool("place_order",**approved)
+              assert purchase["status"] == "order_placed" and tool("place_order",**approved)==purchase
+              assert tool("track_order",order_id=purchase["order_id"])["total"]=="2058.00"
+              print("MCP restart preserved decline, challenge, tracking and replay")
               print("Restart preserved owner, order and idempotent placement")
           PYTHON
           docker stats --no-stream --format '{{.MemUsage}}' twiggy

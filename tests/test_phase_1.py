@@ -138,13 +138,25 @@ async def test_mcp_contract(client, credential):
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = (await session.list_tools()).tools
-            assert [tool.name for tool in tools] == ["ping"]
-            tool = tools[0]
-            assert tool.inputSchema["type"] == "object"
-            assert tool.inputSchema["properties"] == {}
-            assert tool.outputSchema["type"] == "object"
-            assert tool.outputSchema["required"] == ["message"]
-            assert tool.outputSchema["properties"]["message"]["type"] == "string"
-            result = await session.call_tool("ping", {})
+            assert len(tools) == 8
+            assert {t.name for t in tools} == {
+                "search_restaurants",
+                "get_menu",
+                "add_to_cart",
+                "view_cart",
+                "preview_order",
+                "place_order",
+                "track_order",
+                "cancel_order",
+            }
+            for tool in tools:
+                assert tool.inputSchema["type"] == tool.outputSchema["type"] == "object"
+                assert tool.inputSchema["additionalProperties"] is False
+                assert tool.outputSchema["additionalProperties"] is False
+                assert tool.outputSchema["required"] == ["status"]
+                assert tool.outputSchema["properties"]["status"]["type"] == "string"
+            assert next(t for t in tools if t.name == "view_cart").inputSchema["properties"] == {}
+            result = await session.call_tool("view_cart", {})
             assert not result.isError
-            assert result.structuredContent == {"message": "pong"}
+            assert result.structuredContent["cart"]["items"] == []
+            assert (await session.call_tool("ping", {})).isError
