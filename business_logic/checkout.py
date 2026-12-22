@@ -31,10 +31,19 @@ def snapshot(basket, receipt):
     )
 
 
+async def locked_confirmation(db, owner, key):
+    return await db.scalar(
+        select(Confirmation)
+        .where(Confirmation.id == key, Confirmation.user_id == owner)
+        .with_for_update()
+    )
+
+
 async def preview(
     db,
     owner,
     *,
+    decline_confirmation_id=None,
     requested=None,
     revise_limits=False,
     expected_version=None,
@@ -42,6 +51,19 @@ async def preview(
     max_quantity=99,
 ):
     basket = await load(db, owner, write=True)
+    if decline_confirmation_id is not None:
+        # Same lock order as placement. A decline never mutates the basket or an order.
+        if requested or revise_limits or expected_version is not None:
+            return dict(status="invalid_arguments")
+        confirmation = await locked_confirmation(db, owner, decline_confirmation_id)
+        if not confirmation:
+            return dict(status="confirmation_not_found")
+        if confirmation.stage == "CONSUMED":
+            return dict(status="already_placed", message="Track or cancel the existing order.")
+        confirmation.stage = "INVALIDATED"
+        return dict(
+            status="confirmation_declined", message="Confirmation inactive. Cart unchanged."
+        )
     if not basket.lines:
         return dict(status="empty_cart")
     if not basket.address:
@@ -103,11 +125,7 @@ def placed(order):
 
 async def place(db, owner, *, confirmation_id, high_value_approved=False, transitions=None):
     basket = await load(db, owner, write=True)
-    confirmation = await db.scalar(
-        select(Confirmation)
-        .where(Confirmation.id == confirmation_id, Confirmation.user_id == owner)
-        .with_for_update()
-    )
+    confirmation = await locked_confirmation(db, owner, confirmation_id)
     if not confirmation:
         return dict(status="confirmation_not_found")
     if confirmation.stage == "CONSUMED":

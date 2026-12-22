@@ -300,3 +300,32 @@ async def test_blocked_mixed_revision_only_tightens(diner, transact):
         "status"
     ] == "stale_cart"
     assert (await transact(preview, owner))["cart"] == result["cart"]
+
+
+async def test_decline_pending_and_consumed_confirmations(diner, transact, db):
+    owner, stranger = await diner(), await diner()
+    receipt = await prepare(transact, owner, [("D0001", 6)])
+    key = receipt["confirmation_id"]
+    assert (await transact(preview, stranger, decline_confirmation_id=key))[
+        "status"
+    ] == "confirmation_not_found"
+    assert (await transact(place, owner, confirmation_id=key))[
+        "status"
+    ] == "requires_high_value_approval"
+    assert (await transact(preview, owner, decline_confirmation_id=key))[
+        "status"
+    ] == "confirmation_declined"
+    assert (await transact(place, owner, confirmation_id=key, high_value_approved=True))[
+        "status"
+    ] == "stale_preview"
+    assert count_orders(db, owner) == 0
+    new = (await transact(preview, owner))["confirmation_id"]
+    await transact(place, owner, confirmation_id=new)
+    purchase = await transact(place, owner, confirmation_id=new, high_value_approved=True)
+    assert (await transact(preview, owner, decline_confirmation_id=new))[
+        "status"
+    ] == "already_placed"
+    assert (
+        await transact(place, owner, confirmation_id=new) == purchase
+        and count_orders(db, owner) == 1
+    )

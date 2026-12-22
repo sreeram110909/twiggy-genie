@@ -141,3 +141,23 @@ async def test_budget_revision(http):
         assert retry["cart"]["limits"]["strict_total"] and retry["version"] == 2
     revision = dict(max_total=343, strict_total=False, expected_version=2, revise_limits=True)
     assert (await http.post(PREVIEW, json=revision)).json()["status"] == "previewed"
+
+
+async def test_decline_exclusive_to_preview(http):
+    await register(http)
+    line = {"dish_id": "D0001"}
+    before = (await http.post(EDIT, json=line)).json()["cart"]
+    confirmation = (await http.post(PREVIEW, json={})).json()["confirmation_id"]
+    decline = {"decline_confirmation_id": confirmation}
+    for path, extra in [
+        (EDIT, line),
+        (SEARCH, {}),
+        (PLACE, {}),
+        (PREVIEW, {"revise_limits": False}),
+    ]:
+        assert (await http.post(path, json=decline | extra)).status_code == 422
+    for _ in range(2):
+        assert (await http.post(PREVIEW, json=decline)).json()["status"] == "confirmation_declined"
+    assert (await http.get("/api/cart")).json()["cart"] == before
+    result = await http.post(PLACE, json={"confirmation_id": confirmation})
+    assert result.json()["status"] == "stale_preview"

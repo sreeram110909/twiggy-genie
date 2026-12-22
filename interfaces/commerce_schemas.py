@@ -70,12 +70,22 @@ class Search(Constraints):
         return values
 
 
-class Preview(Constraints):
+class Versioned(Constraints):
     expected_version: Annotated[int, Field(strict=True, ge=0)] | None = None
     revise_limits: StrictBool = False
 
 
-class Edit(Preview):
+class Preview(Versioned):
+    decline_confirmation_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def decline_only(self):
+        if self.decline_confirmation_id and len(self.model_fields_set) != 1:
+            raise ValueError("Decline a confirmation separately")
+        return self
+
+
+class Edit(Versioned):
     dish_id: DishId
     quantity: Quantity = 1
     operation: Literal["add", "set", "remove", "replace", "switch"] = "add"
