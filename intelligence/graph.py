@@ -140,8 +140,6 @@ def resolve(state: Flow):
     if t.problem or not i:
         return state
     m.language = i.language
-    if i.preference == "spicy" and "spicy" in t.text:
-        m.filters["min_spice"] = 4
     if re.search(r"\b(?:ke andar|chahiye|kar do|nahi|kam spicy)\b", t.text):
         m.language = "hi"
     if match := re.search(DISH, t.text):
@@ -151,7 +149,10 @@ def resolve(state: Flow):
         if not query or len(query) > 100 or query not in t.text or "_" in query:
             t.problem = "Which dish or cuisine should I look for?"
         else:
-            t.query = query
+            # The catalogue matches names literally. Apply spice once as a numeric filter.
+            if "min_spice" in m.filters:
+                query = re.sub(r"^(?:(?:a|an|the) )?spicy(?: |$)", "", query)
+            t.query = query or None
     if i.intent == "replace" and i.preference in ("milder", "cheaper"):
         t.query = None
     if (

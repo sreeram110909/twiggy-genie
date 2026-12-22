@@ -168,3 +168,19 @@ async def test_multiple_offer_quantity_requotes_before_add(chat):
     )
     result = await chat.send("yes")
     assert result["preview"]["cart"]["items"][0]["quantity"] == 2
+
+
+@pytest.mark.parametrize("query", ["dosa", "spicy dosa", "a spicy dosa"])
+async def test_spice_is_a_filter_not_part_of_the_name(chat, app, query):
+    from intelligence.resolver import simple
+
+    async def interpret(*args):
+        return simple("search", query, preference="spicy")
+
+    app.state.providers.interpret = interpret
+    result = await chat.send("show me a spicy dosa")
+    assert result["state"] == "AWAITING_SELECTION"
+    assert result["options"] and all(
+        "dosa" in d["name"].casefold() and d["spice_level"] >= 4 for d in result["options"]
+    )
+    assert chat.tools() == ["view_cart", "search_restaurants"]
