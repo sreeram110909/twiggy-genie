@@ -105,6 +105,7 @@ async def preview(request: Request, who: Owner, form: Preview = Preview()) -> Ba
             revise_limits=form.revise_limits,
             expected_version=form.expected_version,
             ttl=request.app.state.preview_ttl,
+            max_quantity=request.app.state.max_quantity,
         )
 
 

@@ -8,6 +8,7 @@ from persistence.models import Confirmation, Order, OrderItem
 
 from . import orders
 from .cart import invalidate, load, persist, quote
+from .catalogue import suggest
 from .eligibility import limits_for, rupees
 
 HIGH_VALUE_PAISE = 200000
@@ -31,7 +32,14 @@ def snapshot(basket, receipt):
 
 
 async def preview(
-    db, owner, *, requested=None, revise_limits=False, expected_version=None, ttl=300
+    db,
+    owner,
+    *,
+    requested=None,
+    revise_limits=False,
+    expected_version=None,
+    ttl=300,
+    max_quantity=99,
 ):
     basket = await load(db, owner, write=True)
     if not basket.lines:
@@ -45,7 +53,9 @@ async def preview(
     limits = limits_for(basket.user, basket.saved, requested or {}, revise_limits)
     receipt, total, limit = quote(basket, basket.quantities, limits)
     if receipt["issues"]:
-        return receipt["issues"][0]
+        if limits != basket.saved:
+            await invalidate(db, basket.cart)
+        return await suggest(db, basket.address, receipt, receipt["issues"][0], max_quantity)
     if limits != basket.saved:
         await persist(db, basket, basket.quantities, limits)
         receipt["version"] = basket.version

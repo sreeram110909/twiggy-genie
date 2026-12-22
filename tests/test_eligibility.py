@@ -43,7 +43,9 @@ def test_spending_boundaries_and_omission():
     revised = limits_for(user, saved, weaker, True)
     policy, limit = effective(user, revised)
     assert limit == 60000 and policy["diet"] == "veg" and policy["exclude_allergens"] == ["peanut"]
-    assert not basket_issue(60000, 50, policy, limit)
+    assert basket_issue(60000, 50, policy, limit)["minimum_reduction"] == "0.01"
+    inclusive = limits_for(user, revised, dict(max_total_paise=60000, strict_total=False), True)
+    assert not basket_issue(60000, 50, *effective(user, inclusive))
     user.profile_version += 1
     assert effective(user, revised)[1] == 50000
 

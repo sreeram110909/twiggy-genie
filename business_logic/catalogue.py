@@ -5,9 +5,36 @@ from sqlalchemy.orm import defer
 
 from persistence.models import Dish, Restaurant
 
-from .cart import dish_fields, load, quote, restaurant_fields
-from .eligibility import basket_issue, effective, limits_for, restriction, rupees
+from .eligibility import basket_issue, limits_for, restriction, rupees
 from .eta import travel_minutes
+
+
+def restaurant_fields(r):
+    return dict(
+        restaurant_id=r.id,
+        name=r.name,
+        city=r.city,
+        cuisine=r.cuisine,
+        rating=str(r.rating),
+        is_open=r.is_open,
+        open_hours=r.open_hours,
+        price_band=r.price_band,
+    )
+
+
+def dish_fields(d, travel):
+    return dict(
+        dish_id=d.id,
+        name=d.name,
+        veg_type=d.veg_type,
+        jain_friendly=d.jain_friendly,
+        allergens=d.allergens,
+        spice_level=d.spice_level,
+        rating=str(d.rating),
+        unit_price=rupees(d.price_paise),
+        prep_minutes=d.prep_minutes,
+        eta_minutes=d.prep_minutes + travel,
+    )
 
 
 def matches(r, d, filters):
@@ -36,22 +63,69 @@ async def discover(
     eligible_only=True,
     max_quantity=99,
 ):
+    from .cart import load, quote
+
     basket = await load(db, owner)
     if not basket.address:
         return dict(status="address_required")
     filters = filters or {}
     limits = limits_for(basket.user, basket.saved, requested or {})
-    policy, limit = effective(basket.user, limits)
     quantities = {} if switch else basket.quantities
     if replace_dish_id is not None and quantities.pop(replace_dish_id, None) is None:
         return dict(status="line_not_found")
     base, subtotal, _ = quote(basket, quantities, limits)
     existing = basket.cart.restaurant_id if basket.cart and not switch else None
+    return await offers(
+        db,
+        basket.address,
+        base,
+        subtotal,
+        quantity,
+        max_quantity,
+        existing=existing,
+        restaurant_id=restaurant_id,
+        filters=filters,
+        eligible_only=eligible_only,
+    )
+
+
+async def suggest(db, address, receipt, failure, max_quantity):
+    # Offer a separate whole-basket alternative for the same number of portions.
+    quantity = sum(item["quantity"] for item in receipt["items"])
+    if failure["status"] != "budget_exceeded" or quantity > max_quantity:
+        return failure
+    empty = dict(receipt, issues=[], eta_minutes=0, items=[])
+    matches = await offers(db, address, empty, 0, quantity, max_quantity, filters={})
+    if matches["restaurants"]:
+        first = matches["restaurants"][0]
+        failure["alternative"] = {**first, "dishes": first["dishes"][:1]}
+        failure["message"] += (
+            f" Review this whole-cart alternative for {quantity} portion(s) before switching."
+        )
+    return failure
+
+
+async def offers(
+    db,
+    address,
+    base,
+    subtotal,
+    quantity,
+    max_quantity,
+    *,
+    filters,
+    existing=None,
+    restaurant_id=None,
+    eligible_only=True,
+):
+    policy = base["limits"]
+    limit = int(policy["max_total"].replace(".", ""))
+    quantities = {line["dish_id"]: line["quantity"] for line in base["items"]}
     stmt = (
         select(Restaurant, Dish)
         .options(defer(Restaurant.raw_description, raiseload=True))
         .join(Dish)
-        .where(Restaurant.city == basket.address.city)
+        .where(Restaurant.city == address.city)
     )
     if restaurant_id:
         stmt = stmt.where(Restaurant.id == restaurant_id)
@@ -71,7 +145,7 @@ async def discover(
             if r.id not in groups:
                 groups[r.id] = (
                     dict(**restaurant_fields(r), dishes=[]),
-                    travel_minutes(r, basket.address),
+                    travel_minutes(r, address),
                 )
         else:
             continue
@@ -127,4 +201,4 @@ async def discover(
         )
     if not restaurant_id:
         results.sort(key=lambda g: (-float(g["rating"]), rank(g["dishes"][0]), g["restaurant_id"]))
-    return dict(status="ok", restaurants=results, limits=policy, version=basket.version)
+    return dict(status="ok", restaurants=results, limits=policy, version=base["version"])

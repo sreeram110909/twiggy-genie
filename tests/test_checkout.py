@@ -205,3 +205,14 @@ async def test_profile_commit_before_waiting_placement(app, db, diner, transact)
     assert count_orders(db, owner) == 0
     blocked = await transact(preview, owner)
     assert blocked["status"] == "budget_exceeded" and "confirmation_id" not in blocked
+
+
+async def test_prior_cart_version_cannot_edit_new_basket(diner, transact):
+    owner = await diner()
+    receipt = await prepare(transact, owner)
+    await transact(place, owner, confirmation_id=receipt["confirmation_id"])
+    second = await transact(edit, owner, dish_id="D0001")
+    assert second["cart"]["version"] > receipt["cart"]["version"]
+    assert (
+        await transact(edit, owner, dish_id="D0001", expected_version=receipt["cart"]["version"])
+    )["status"] == "stale_cart"

@@ -10,10 +10,12 @@ from persistence.models import (
     CartItem,
     Confirmation,
     Dish,
+    Order,
     Restaurant,
     User,
 )
 
+from .catalogue import dish_fields, restaurant_fields, suggest
 from .eligibility import basket_issue, effective, limits_for, restriction, rupees
 from .eta import travel_minutes
 
@@ -62,34 +64,6 @@ async def load(db, owner, *, write=False, extra=None):
             dishes[dish.id] = dish
             restaurants[r.id] = r
     return Basket(user, address, cart, lines, dishes, restaurants)
-
-
-def restaurant_fields(r):
-    return dict(
-        restaurant_id=r.id,
-        name=r.name,
-        city=r.city,
-        cuisine=r.cuisine,
-        rating=str(r.rating),
-        is_open=r.is_open,
-        open_hours=r.open_hours,
-        price_band=r.price_band,
-    )
-
-
-def dish_fields(d, travel):
-    return dict(
-        dish_id=d.id,
-        name=d.name,
-        veg_type=d.veg_type,
-        jain_friendly=d.jain_friendly,
-        allergens=d.allergens,
-        spice_level=d.spice_level,
-        rating=str(d.rating),
-        unit_price=rupees(d.price_paise),
-        prep_minutes=d.prep_minutes,
-        eta_minutes=d.prep_minutes + travel,
-    )
 
 
 def quote(basket, quantities, limits):
@@ -157,7 +131,14 @@ async def persist(db, basket, quantities, limits):
     if basket.quantities == quantities and limits == basket.saved:
         return
     if not basket.cart:
-        basket.cart = Cart(user_id=basket.user.id, version=0, request_limits={})
+        # A previous cart's version must never match an edit on a later basket.
+        last = await db.scalar(
+            select(Order.cart_version)
+            .where(Order.user_id == basket.user.id)
+            .order_by(Order.cart_version.desc())
+            .limit(1)
+        )
+        basket.cart = Cart(user_id=basket.user.id, version=last or 0, request_limits={})
         db.add(basket.cart)
         await db.flush()
     cart = basket.cart
@@ -227,7 +208,8 @@ async def edit(
     receipt, _, _ = quote(basket, quantities, limits)
     # Removing even one unsafe line must be possible after a profile changes.
     if receipt["issues"] and operation != "remove":
-        return {**receipt["issues"][0], "cart": current(basket)["cart"]}
+        failure = {**receipt["issues"][0], "cart": current(basket)["cart"]}
+        return await suggest(db, basket.address, receipt, failure, max_quantity)
     await persist(db, basket, quantities, limits)
     receipt["version"] = basket.version
     return dict(status="ok", cart=receipt)

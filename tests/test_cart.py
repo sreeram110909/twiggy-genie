@@ -88,3 +88,30 @@ async def test_competing_edits(diner, transact):
     await race(0)
     await race(1)
     assert (await transact(load, owner)).quantities == {"D0001": 2}
+
+
+async def test_spending_alternative_and_binding_allergens(diner, transact):
+    owner = await diner(budget=30000)
+    result = await transact(
+        edit, owner, dish_id="D0001", requested={"exclude_allergens": ["peanut"]}
+    )
+    suggestion = result["alternative"]["dishes"][0]
+    assert (
+        int(suggestion["basket_total"].replace(".", "")) <= 30000
+        and "peanut" not in suggestion["allergens"]
+    )
+    assert not (await transact(load, owner)).cart
+    await transact(edit, owner, dish_id="D1511", requested={"exclude_allergens": ["peanut"]})
+    for fields in ({}, {"exclude_allergens": []}):
+        assert (await transact(edit, owner, dish_id="D1502", requested=fields))[
+            "status"
+        ] == "allergen_conflict"
+    result = await transact(
+        edit,
+        owner,
+        dish_id="D1502",
+        requested={"exclude_allergens": []},
+        revise_limits=True,
+        expected_version=1,
+    )
+    assert result["status"] == "ok"

@@ -2,6 +2,8 @@
 
 from persistence.models import ALLERGENS, CATEGORIES, DIETS
 
+DIET_ORDER = ("jain", "veg", "eggetarian", "nonveg")
+
 
 def rupees(paise: int) -> str:
     return f"{paise // 100}.{paise % 100:02}"
@@ -34,9 +36,7 @@ def limits_for(user, saved: dict, requested: dict, revise: bool = False) -> dict
         # The four supported diets nest from most to least restrictive.
         previous = limits.get("diet", "nonveg")
         limits["diet"] = (
-            requested["diet"]
-            if revise
-            else min(previous, requested["diet"], key=("jain", "veg", "eggetarian", "nonveg").index)
+            requested["diet"] if revise else min(previous, requested["diet"], key=DIET_ORDER.index)
         )
     if "exclude_allergens" in requested:
         previous = [] if revise else saved.get("exclude_allergens", [])
@@ -46,7 +46,7 @@ def limits_for(user, saved: dict, requested: dict, revise: bool = False) -> dict
         limits["max_eta_minutes"] = eta if revise else min(eta, saved.get("max_eta_minutes", eta))
     if "max_total_paise" in requested:
         new = requested["max_total_paise"]
-        strict = requested.get("strict_total", False)
+        strict = requested.get("strict_total", saved.get("strict_total", False))
         old = saved.get("max_total_paise")
         if revise or old is None or new < old or (new == old and strict):
             limits.update(max_total_paise=new, strict_total=strict)
@@ -58,9 +58,7 @@ def limits_for(user, saved: dict, requested: dict, revise: bool = False) -> dict
 
 
 def effective(user, limits: dict):
-    diet = min(
-        user.diet, limits.get("diet", "nonveg"), key=("jain", "veg", "eggetarian", "nonveg").index
-    )
+    diet = min(user.diet, limits.get("diet", "nonveg"), key=DIET_ORDER.index)
     exclusions = set(user.allergens).union(limits.get("exclude_allergens", []))
     amount = limits.get("max_total_paise", user.budget_paise)
     if limits.get("override_version") != user.profile_version:
