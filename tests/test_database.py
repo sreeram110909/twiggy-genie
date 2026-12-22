@@ -18,10 +18,11 @@ def test_migrated_tables_and_tls(db):
         "orders",
         "order_items",
         "conversations",
+        "inference_usage",
         "alembic_version",
     }
     with db.connect() as c:
-        assert c.scalar(text("SELECT version_num FROM alembic_version")) == "0003"
+        assert c.scalar(text("SELECT version_num FROM alembic_version")) == "0004"
         assert c.scalar(text("SELECT ssl FROM pg_stat_ssl WHERE pid=pg_backend_pid()"))
         assert c.scalar(text("SHOW server_version")).startswith("18.")
 
