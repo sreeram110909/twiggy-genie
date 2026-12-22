@@ -1,7 +1,10 @@
 """The eight public contracts. All tool arguments are flat, with no owner field."""
 
+from decimal import Decimal
+
 from mcp.types import Tool
 
+from business_logic import cart, catalogue
 from persistence.models import DIETS
 
 from .commerce_schemas import (
@@ -110,3 +113,57 @@ def definitions(maximum):
             )
         )
     return tools
+
+
+def arguments(name, values, maximum):
+    if not isinstance(values, dict) or any(value is None for value in values.values()):
+        raise ValueError("Omit unused fields")
+    for key in ("min_rating", "min_dish_rating"):
+        if key in values and type(values[key]) not in (int, Decimal):
+            raise ValueError("Expected numeric rating")
+    form = TOOLS[name][0].model_validate(values)
+    if getattr(form, "quantity", 1) > maximum:
+        raise ValueError("Quantity exceeds limit")
+    return form
+
+
+async def execute(db, owner, state, name, form):
+    """One caller-owned transaction. The authenticated principal supplies the owner."""
+    maximum = state.max_quantity
+    if name == "search_restaurants":
+        return await catalogue.discover(
+            db,
+            owner,
+            requested=form.requested(),
+            filters=form.filters(),
+            quantity=form.quantity,
+            replace_dish_id=form.replace_dish_id,
+            switch=form.switch,
+            max_quantity=maximum,
+        )
+    if name == "get_menu":
+        return await catalogue.discover(
+            db,
+            owner,
+            restaurant_id=form.restaurant_id,
+            filters={"query": form.query or ""},
+            quantity=form.quantity,
+            switch=form.switch,
+            eligible_only=form.eligible_only,
+            max_quantity=maximum,
+        )
+    if name == "view_cart":
+        return cart.current(await cart.load(db, owner))
+    if name == "add_to_cart":
+        return await cart.edit(
+            db,
+            owner,
+            dish_id=form.dish_id,
+            quantity=form.quantity,
+            operation=form.operation,
+            replace_dish_id=form.replace_dish_id,
+            expected_version=form.expected_version,
+            revise_limits=form.revise_limits,
+            requested=form.requested(),
+            max_quantity=maximum,
+        )
