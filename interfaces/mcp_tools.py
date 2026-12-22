@@ -1,10 +1,11 @@
 """The eight public contracts. All tool arguments are flat, with no owner field."""
 
+import json
 from decimal import Decimal
 
-from mcp.types import Tool
+from mcp.types import CallToolResult, TextContent, Tool
 
-from business_logic import cart, catalogue
+from business_logic import cart, catalogue, checkout, orders
 from persistence.models import DIETS
 
 from .commerce_schemas import (
@@ -167,3 +168,70 @@ async def execute(db, owner, state, name, form):
             requested=form.requested(),
             max_quantity=maximum,
         )
+    if name == "preview_order":
+        return await checkout.preview(
+            db,
+            owner,
+            requested=form.requested(),
+            decline_confirmation_id=form.decline_confirmation_id,
+            revise_limits=form.revise_limits,
+            expected_version=form.expected_version,
+            ttl=state.preview_ttl,
+            max_quantity=maximum,
+        )
+    if name == "place_order":
+        return await checkout.place(db, owner, **form.model_dump(), transitions=state.transitions)
+    if name in ("track_order", "cancel_order"):
+        return await orders.inspect_order(
+            db, owner, order_id=form.order_id, cancel=name == "cancel_order"
+        )
+    raise ValueError("Unknown tool")
+
+
+NORMAL = {
+    "ok",
+    "no_match",
+    "previewed",
+    "confirmation_declined",
+    "order_placed",
+    "requires_high_value_approval",
+    "cancelled",
+}
+
+
+def text_for(data):
+    """Summarize wide results without copying hundreds of dish objects into text."""
+    status = data["status"]
+    heading = data.get("message") or status.replace("_", " ").capitalize()
+    if data.get("restaurants"):
+        groups = data["restaurants"]
+        lines = [f"{len(groups)} restaurant(s). Full results in structuredContent. Prices in INR."]
+        for r in groups:
+            lines.append(
+                f"{r['restaurant_id']} {r['name']} ({r['cuisine']}) "
+                + ("open" if r["is_open"] else "closed")
+            )
+            dishes = r["dishes"] if len(groups) == 1 else r["dishes"][:1]
+            for d in dishes:
+                lines.append(
+                    f"{d['dish_id']} {d['name']} ₹{d['unit_price']}, "
+                    f"basket ₹{d['basket_total']}, {d['basket_eta_minutes']} min"
+                    + (f" ({d['issue']})" if d["issue"] else "")
+                )
+        return "\n".join(lines)
+    if status == "budget_exceeded":
+        heading = f"Basket ₹{data['attempted_total']}, limit ₹{data['limit']}. Reduce by ₹{data['minimum_reduction']} or explicitly revise the limit."
+    elif status == "previewed":
+        heading = f"Preview ₹{data['cart']['total']}. {heading}"
+    return heading + "\n" + json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def result(name, payload):
+    # Validate before committing a write. Both output channels use only this projection.
+    model = TOOLS[name][1]
+    data = model.model_validate(payload).model_dump(mode="json", exclude_unset=True)
+    return CallToolResult(
+        isError=data["status"] not in NORMAL,
+        structuredContent=data,
+        content=[TextContent(type="text", text=text_for(data))],
+    )
