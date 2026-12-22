@@ -218,3 +218,22 @@ class OrderItem(Base):
     unit_price_paise: Mapped[int] = mapped_column(BigInteger)
     item_snapshot: Mapped[dict] = mapped_column(JSONB)
     __table_args__ = (CheckConstraint("quantity > 0 AND unit_price_paise >= 0"),)
+
+
+class Conversation(Base):
+    __tablename__ = "conversations"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), unique=True)
+    state: Mapped[str]
+    context: Mapped[dict] = mapped_column(JSONB)
+    pending_confirmation_id: Mapped[UUID | None] = mapped_column(ForeignKey("confirmations.id"))
+    recent_messages: Mapped[list] = mapped_column(JSONB)
+    revision: Mapped[int]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    __table_args__ = (
+        CheckConstraint("revision >= 0"),
+        CheckConstraint(
+            "state IN ('IDLE','AWAITING_CLARIFICATION','AWAITING_SELECTION',"
+            "'AWAITING_CONFIRMATION','AWAITING_HIGH_VALUE_APPROVAL','ORDER_PLACED')"
+        ),
+    )
