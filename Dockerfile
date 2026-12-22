@@ -1,3 +1,10 @@
+FROM node:24-bookworm-slim AS frontend
+WORKDIR /ui
+COPY presentation/package*.json ./
+RUN npm ci --no-fund --no-audit
+COPY presentation/ ./
+RUN npm run build
+
 FROM python:3.11-slim
 
 WORKDIR /app
@@ -13,5 +20,6 @@ COPY business_logic/*.py ./business_logic/
 COPY interfaces/*.py ./interfaces/
 COPY intelligence/*.py ./intelligence/
 
+COPY --from=frontend /ui/dist ./presentation/dist
 USER 10001:10001
 CMD ["sh", "-c", "exec python -m uvicorn interfaces.main:create_app --factory --host 0.0.0.0 --port \"${PORT:-8000}\" --no-access-log"]

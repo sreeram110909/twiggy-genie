@@ -16,3 +16,11 @@
 !intelligence/*.py
 **/__pycache__/
 **/*.pyc
+!presentation/
+!presentation/package*.json
+!presentation/index.html
+!presentation/tsconfig.json
+!presentation/vite.config.ts
+!presentation/src/
+!presentation/src/**
+presentation/src/**/*.test.ts

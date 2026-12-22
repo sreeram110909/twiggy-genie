@@ -105,3 +105,20 @@ class Budget:
                     duration_ms=stat["ms"],
                 )
             )
+
+
+async def allowance(db, owner, now):
+    """Distinct turns count once, even if a fallback was dispatched later."""
+    turns = list(await db.scalars(
+        select(func.max(Usage.started_at)).where(
+            Usage.user_id == owner, Usage.started_at > now - timedelta(days=1)
+        ).group_by(Usage.event_id).order_by(func.max(Usage.started_at).desc())
+    ))
+    day = setting("GENIE_USER_RPD", 4)
+    minute = setting("GENIE_USER_RPM", 2)
+    until = now
+    if len(turns) >= day:
+        until = turns[day - 1] + timedelta(days=1)
+    if len(turns) >= minute:
+        until = max(until, turns[minute - 1] + timedelta(minutes=1))
+    return max(0, day - len(turns)), until if until > now else None

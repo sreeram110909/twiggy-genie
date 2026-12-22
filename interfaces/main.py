@@ -17,7 +17,7 @@ from business_logic.identity import Identity
 from business_logic.orders import schedule
 from persistence.database import runtime_pool, setting
 
-from . import auth, chat, commerce, evaluation, profiles
+from . import auth, chat, commerce, evaluation, profiles, web
 from .limits import BodyLimit, Limits
 from .mcp_server import checked_transport, create_mcp, public_origin
 
@@ -54,7 +54,12 @@ def create_app() -> FastAPI:
     async def log_request(request: Request, call_next):
         start = time.perf_counter()
         response = await call_next(request)
-        response.headers["Cache-Control"] = "no-store"
+        response.headers["Cache-Control"] = (
+            "public, max-age=31536000, immutable"
+            if request.url.path.startswith("/assets/") and response.status_code == 200
+            else "no-store"
+        )
+        response.headers["X-Content-Type-Options"] = "nosniff"
         logger.info(
             "request=%s route=%s status=%d elapsed_ms=%.1f",
             uuid.uuid4().hex,
@@ -130,4 +135,5 @@ def create_app() -> FastAPI:
     app.include_router(profiles.router)
     app.include_router(evaluation.router)
     app.add_route("/mcp", mcp_app)
+    web.mount(app)
     return app

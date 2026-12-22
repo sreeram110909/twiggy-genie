@@ -24,3 +24,6 @@ __pycache__/
 *.py[cod]
 .DS_Store
 node_modules/
+/presentation/dist/
+/presentation/test-results/
+/presentation/playwright-report/

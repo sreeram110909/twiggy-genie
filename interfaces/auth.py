@@ -146,3 +146,44 @@ async def issue(request: Request, who: Principal = Depends(session)) -> Personal
 async def revoke(token_id: UUID, request: Request, who: Principal = Depends(session)):
     if not await request.app.state.identity.revoke(who.user_id, token_id, "mcp"):
         raise HTTPException(404, "Credential not found")
+
+
+@router.get("/session")
+async def session_info(request: Request, who: Principal = Depends(session)):
+    """Owner-only hints. Only the dispatch ledger can actually reserve capacity."""
+    import hashlib
+    import os
+
+    from sqlalchemy import func, select
+
+    from business_logic.inference import allowance
+
+    state = request.app.state
+    providers = getattr(state, "providers", None)
+    enabled = who.demo and (not who.guest or os.getenv("GENIE_TRY_ENABLED", "1") == "1")
+    configured = providers and any(
+        os.getenv(k.upper() + "_API_KEY", "").strip() for k in providers.order
+    )
+    async with state.identity.sessions() as db:
+        expires = await db.scalar(state.identity.web_expiry(who))
+        now = await db.scalar(select(func.clock_timestamp()))
+        if not expires or now >= expires:
+            raise HTTPException(401, "Session ended")
+        remaining, eligible = await allowance(db, who.user_id, now) if enabled else (0, None)
+    status = "restricted"
+    if enabled:
+        status = "available"
+        if not configured:
+            status = "unavailable"
+        elif not remaining:
+            status = "exhausted"
+        elif eligible:
+            status = "limited"
+    return dict(
+        account_kind="demo" if who.guest else "registered",
+        session_marker=hashlib.sha256(who.token_id.bytes).hexdigest()[:24],
+        server_time=now, expires_at=expires, chat_available=providers is not None,
+        live_inference_allowed=bool(enabled and configured),
+        remaining_inference_turns=remaining, next_eligible_at=eligible,
+        inference_status=status, can_manage_mcp_tokens=not who.guest,
+    )
