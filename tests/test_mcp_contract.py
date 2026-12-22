@@ -75,12 +75,13 @@ async def test_wire_decimal_and_duplicate_fields(http):
             + fields
             + "}}}"
         )
-        return (await http.post("/mcp", content=body, headers=headers)).json()["result"][
-            "structuredContent"
-        ]
+        response = await http.post("/mcp", content=body, headers=headers)
+        if response.status_code == 400:
+            return response.json()["error"]
+        return response.json()["result"]["structuredContent"]
 
+    assert (await raw('"quantity":1,"quantity":2'))["code"] == -32600
     for bad in [
-        '"quantity":1,"quantity":2',
         '"max_total":343.001',
         '"max_total":92233720368547758.08',
         '"max_total":NaN',
@@ -112,3 +113,95 @@ async def test_safe_tool_failure_and_rollback(mcp_client, monkeypatch):
         assert response.isError and response.structuredContent["status"] == "service_unavailable"
         assert "sensitive fault" not in response.model_dump_json()
         assert (await call("view_cart"))["cart"]["items"] == []
+
+
+@pytest.mark.parametrize("paise", [199999, 200000, 200001])
+async def test_threshold_paise(db, mcp_client, paise):
+    from sqlalchemy import select, update
+
+    from persistence.models import Dish
+
+    stmt = update(Dish).where(Dish.id == "D0001")
+    with db.begin() as c:
+        price = c.scalar(select(Dish.price_paise).where(Dish.id == "D0001"))
+        c.execute(stmt.values(price_paise=paise))
+    try:
+        async with mcp_client() as (call, _, _):
+            await call("add_to_cart", dish_id="D0001")
+            p = await call("preview_order", "previewed")
+            assert p["high_value"] == (paise > 200000)
+            args = dict(confirmation_id=p["confirmation_id"])
+            if paise > 200000:
+                await call("place_order", "requires_high_value_approval", **args)
+                args["high_value_approved"] = True
+            assert (await call("place_order", "order_placed", **args))["total"] == p["cart"][
+                "total"
+            ]
+    finally:
+        with db.begin() as c:
+            c.execute(stmt.values(price_paise=price))
+
+
+@pytest.mark.parametrize(
+    "paise,strict,status",
+    [
+        (29999, True, "ok"),
+        (30000, True, "budget_exceeded"),
+        (30000, False, "ok"),
+        (30001, False, "budget_exceeded"),
+    ],
+)
+async def test_budget_paise(db, mcp_client, paise, strict, status):
+    from sqlalchemy import select, update
+
+    from persistence.models import Dish
+
+    stmt = update(Dish).where(Dish.id == "D0001")
+    with db.begin() as c:
+        price = c.scalar(select(Dish.price_paise).where(Dish.id == "D0001"))
+        c.execute(stmt.values(price_paise=paise))
+    try:
+        async with mcp_client() as (call, _, _):
+            await call("add_to_cart", status, dish_id="D0001", max_total=300, strict_total=strict)
+    finally:
+        with db.begin() as c:
+            c.execute(stmt.values(price_paise=price))
+
+
+@pytest.mark.parametrize(
+    "limits,reason",
+    [
+        (dict(max_eta_minutes=0), "eta_exceeded"),
+        (dict(diet="jain"), "diet_conflict"),
+        (dict(exclude_allergens=["peanut"]), "allergen_conflict"),
+    ],
+)
+async def test_failed_limits_survive_omission(mcp_client, limits, reason):
+    async with mcp_client() as (call, _, _):
+        dish = "D1502" if "exclude_allergens" in limits else "D0001"
+        await call("add_to_cart", dish_id=dish)
+        blocked = await call("preview_order", reason, **limits)
+        again = await call("preview_order", reason)
+        assert again == blocked and again["version"] == 2 and "confirmation_id" not in again
+
+
+async def test_malformed_request_is_sanitized(http):
+    issued = await http.post(
+        "/api/eval/token", json=dict(city="Pune", diet="veg", budget=0, allergens=[])
+    )
+    headers = {
+        "Authorization": "Bearer " + issued.json()["token"],
+        "Accept": "application/json, text/event-stream",
+    }
+    for payload in [
+        {"jsonrpc": "private-marker", "method": "tools/list", "id": 1},
+        {
+            "jsonrpc": "2.0",
+            "method": "tools/call",
+            "id": 1,
+            "params": {"name": "place_order", "arguments": "private-marker"},
+        },
+    ]:
+        response = await http.post("/mcp", headers=headers, json=payload)
+        assert "private-marker" not in response.text
+        assert "error" in response.json()

@@ -64,6 +64,10 @@ class BodyLimit:
         except TimeoutError:
             return await JSONResponse({"detail": "Request timeout"}, 408)(scope, receive, send)
 
+        body = bytes(data)
+        if scope["path"] == "/mcp":
+            # Reuse the same bounded bytes after authentication, before SDK validation.
+            scope.setdefault("state", {})["mcp_body"] = body
         sent = False
 
         async def replay():
@@ -71,7 +75,7 @@ class BodyLimit:
             if sent:
                 return await receive()
             sent = True
-            return {"type": "http.request", "body": bytes(data), "more_body": False}
+            return {"type": "http.request", "body": body, "more_body": False}
 
         await self.app(scope, replay, send)
 

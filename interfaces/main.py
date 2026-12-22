@@ -19,7 +19,7 @@ from persistence.database import runtime_pool, setting
 
 from . import auth, commerce, evaluation, profiles
 from .limits import BodyLimit, Limits
-from .mcp_server import create_mcp, public_origin
+from .mcp_server import checked_transport, create_mcp, public_origin
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -48,7 +48,7 @@ def create_app() -> FastAPI:
     app.state.max_quantity = setting("MAX_DISH_QUANTITY", 99, 999)
     app.state.transitions = schedule()
     mcp = create_mcp(origin, app.state)
-    mcp_app = auth.BearerAuth(mcp.streamable_http_app(), identity)
+    mcp_app = auth.BearerAuth(checked_transport(mcp), identity)
 
     @app.middleware("http")
     async def log_request(request: Request, call_next):

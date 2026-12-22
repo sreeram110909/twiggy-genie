@@ -8,9 +8,18 @@ from urllib.parse import urlsplit
 import psycopg
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp.types import CallToolResult, TextContent
+from mcp.types import (
+    CallToolResult,
+    ClientNotification,
+    ClientRequest,
+    JSONRPCMessage,
+    JSONRPCNotification,
+    JSONRPCRequest,
+    TextContent,
+)
 from pydantic import HttpUrl, ValidationError
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.responses import JSONResponse
 
 from business_logic.identity import Principal
 
@@ -18,6 +27,35 @@ from .limits import exact_json
 from .mcp_tools import TOOLS, arguments, definitions, execute, result
 
 logger = logging.getLogger("uvicorn.error")
+
+
+def checked_transport(mcp):
+    """Keep SDK validation details (including user input) off the wire."""
+    transport = mcp.streamable_http_app()
+
+    async def handle(scope, receive, send):
+        if scope["type"] == "http" and scope["method"] == "POST":
+            try:
+                message = exact_json(scope["state"].pop("mcp_body"))
+                envelope = JSONRPCMessage.model_validate(message).root
+                if isinstance(envelope, JSONRPCRequest):
+                    ClientRequest.model_validate(message)
+                    if envelope.method == "tools/call":
+                        scope["state"]["arguments"] = message["params"].get("arguments", {})
+                elif isinstance(envelope, JSONRPCNotification):
+                    ClientNotification.model_validate(message)
+            except (ValueError, InvalidOperation, RecursionError, KeyError, TypeError):
+                error = {
+                    "code": -32600,
+                    "message": "Invalid MCP request. Check JSON-RPC and parameters.",
+                }
+                response = JSONResponse(
+                    {"jsonrpc": "2.0", "id": None, "error": error}, status_code=400
+                )
+                return await response(scope, receive, send)
+        await transport(scope, receive, send)
+
+    return handle
 
 
 class CommerceMCP(FastMCP):
@@ -38,10 +76,8 @@ class CommerceMCP(FastMCP):
         if not isinstance(principal, Principal):
             return result(name, {"status": "unauthorized", "message": "Authentication required."})
         try:
-            # The SDK has already decoded floats. Re-read its cached, size-limited bytes
-            # to preserve decimal digits, reject duplicate names and keep omissions intact.
-            params = exact_json(await request.body())["params"]
-            form = arguments(name, params.get("arguments", {}), self.state.max_quantity)
+            # Use the original Decimal values instead of the SDK's rounded floats.
+            form = arguments(name, request.state.arguments, self.state.max_quantity)
         except (ValueError, InvalidOperation, RecursionError, KeyError, TypeError):
             return result(
                 name,
