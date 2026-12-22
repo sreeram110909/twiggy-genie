@@ -3,7 +3,7 @@
 **India AI Open · Round 2 · AI Engineer · Build**  
 **Design baseline · 21 December 2026 · All schedule times in IST**
 
-> **Status · 22 December 2026** — [Phase 3 commerce and safety](docs/PHASE_3.md) is deployed on Northflank. Eight session-protected REST routes use the [Phase 2 identities](docs/PHASE_2.md) and PostgreSQL catalogue. [Phase 1](docs/PHASE_1.md) diagnostic `ping` remains the only MCP tool. The eight MCP adapters, agent, streaming and UI remain planned.
+> **Status · 22 December 2026** — [Phase 4 MCP](docs/PHASE_4.md) exposes the eight commerce tools on Northflank. Authenticated REST and MCP share [Phase 3 commerce](docs/PHASE_3.md), the [Phase 2 identities](docs/PHASE_2.md) and the existing PostgreSQL catalogue. The [Phase 1](docs/PHASE_1.md) diagnostic tool has been removed. The agent, UI, streaming and official evaluation remain planned.
 
 A diner should be able to say “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian” in Genie or another MCP-capable assistant. Twiggy should find a dish that satisfies the entire request, show the payable amount and wait for approval. If a later edit breaks the request, the user should understand why and keep control of the cart.
 
@@ -313,7 +313,12 @@ Each successful request creates a **new isolated user**, even for the identical 
 
 ### Remote tool surface
 
-**Transport** — authenticated Streamable HTTP at exactly `/mcp`. The eight names below and the preview-to-placement dependency come from the brief. Optional field names and response shapes below are proposed implementation conventions. Publish the actual typed input and output schemas through MCP tool discovery.
+**Transport** — authenticated Streamable HTTP at exactly `/mcp`. The official Python SDK handles initialization, discovery and execution. The [tool reference](README.md#mcp-tool-reference) explains the eight published contracts. Each input is a flat, closed object. Discovery also publishes an output schema for every tool.
+
+- The existing bearer middleware resolves a fresh principal for each request. The identity query releases its connection before any commerce transaction. Browser sessions remain separate.
+- The size guard buffers at most 65,536 bytes by default. After authentication, validate the JSON-RPC envelope using SDK types and parse amounts from the original decimal digits. Malformed requests receive a fixed error without submitted text. Each tool validates explicitly provided fields, preserving omissions.
+- `interfaces/mcp_server.py` binds the SDK's list and call methods. `interfaces/mcp_tools.py` maps the eight known names to typed models and the same business functions used by REST. Each invocation opens one short transaction. No internal HTTP hop, extra process, model call or schema migration is needed.
+- Validate the allowlisted result before committing. Serialize both `content` and `structuredContent` from it. Text lists representative dishes for a broad search. The structured result includes every eligible match. A rejection sets `isError` and a machine-readable status. A challenge for extra approval is a normal result.
 
 | Tool | Principal inputs | Structured output and behaviour |
 |---|---|---|
@@ -321,7 +326,7 @@ Each successful request creates a **new isolated user**, even for the identical 
 | `get_menu` | `restaurant_id`, optional eligibility and search filters | Restaurant details, availability and dish records with IDs, diet, Jain flag, allergens, spice, unit price, rating, prep and ETA |
 | `add_to_cart` | `dish_id`, `quantity`, optional operation, replacement target and expected cart version | Validated cart, items, totals and version. Keep ordinary add simple. Support set, remove and atomic replacement without extra tool names |
 | `view_cart` | No user ID or required cart ID | Current user’s lines, quantities, unit and line totals, restaurant, ETA, issues and version. Empty cart is a valid result |
-| `preview_order` | Current cart, optional `max_total` and applicable request constraints | Validated receipt, delivery summary, total, ETA, expiry and `confirmation_id` on success. Return a blocking reason when unresolved |
+| `preview_order` | Optional limits, `expected_version` and `revise_limits`, or `decline_confirmation_id` alone | Valid receipt and expiring ID, blocking reason or immediate invalidation |
 | `place_order` | Required `confirmation_id` and optional `high_value_approved` defaulting to `false` | Placed order and ID, second-approval requirement or explicit rejection. The model cannot supply the payable amount |
 | `track_order` | `order_id` | Owner-scoped current state, simulated timeline information, ETA and cancellation availability |
 | `cancel_order` | `order_id` | Owner-scoped cancellation result or a clear reason when the current stage prevents cancellation |
@@ -363,14 +368,15 @@ flowchart TD
 
 ## 7. Cart, budget and checkout
 
-### Phase 3 implementation
+### Shared commerce implementation
 
-The [REST API](README.md#commerce-api) is the current adapter. Use the authenticated owner from the web session. Search and menus are read-only. A client must carry the binding `diet`, `exclude_allergens`, `max_total`, `strict_total` and `max_eta_minutes` from the conversation into the cart edit. The future MCP adapter must follow the same rule. Cuisine, text, spice, rating and per-portion price are discovery filters. The server always checks the actual chosen ID.
+The [REST API](README.md#commerce-api) uses the web session. The [MCP tools](README.md#mcp-tool-reference) use the bearer principal. Search and menus are read-only. Carry binding `diet`, `exclude_allergens`, `max_total`, `strict_total` and `max_eta_minutes` into the cart edit. Cuisine, text, spice, rating and per-portion price are discovery filters. The server checks the chosen ID.
 
 - A successful edit or preview merges limits into `carts.request_limits`. Omitted keys persist. Narrowing is automatic. Loosening requires `revise_limits=true`, the current `expected_version` and explicit changes. A one-order increase beyond the profile budget is valid only at the approved profile version. The profile still sets the safety floor for diets and allergens.
 - The first new basket after a purchase advances beyond the last purchased version. Clients should send the last seen version on every edit. It is mandatory on `switch` and limit revisions. Removal can clear unsafe items after a profile change even when another remaining line still blocks checkout. A cheaper suggestion is a separate, uncommitted proposal.
 - A preview lasts 300 seconds by default. The private snapshot includes the full address, receipt and request limits. Placement locks the owner, active cart, relevant catalogue rows and owner-scoped confirmation, reads PostgreSQL time and compares the recalculated snapshot. The displayed arrival clock advances with time. Its duration is bound to the preview. A retry of a consumed ID returns the saved purchase.
-- The server enforces the protocol below. A client must discard a declined decision and stop placement. There is no independent decline route in the eight REST operations. A new preview, material edit or expiration makes the old decision unusable. The future consent interface must handle explicit refusals.
+- A valid blocked preview on a populated cart saves the tighter policy using the ordinary, non-relaxing merge. A changed policy advances the version once and invalidates outstanding previews. The server re-quotes the untouched lines under the retained restrictions. A blocked response never grants a confirmation. Invalid arguments, stale versions and empty baskets do not change the policy.
+- On refusal, send `decline_confirmation_id` as the only argument to `preview_order` or the REST preview route. Under the same owner and confirmation locks as placement, mark an unused ID `INVALIDATED`. Repeating the request is safe. A concurrent placement that already committed returns `already_placed` to the decline request and requires ordinary order cancellation. Only a new preview can authorize a new purchase.
 
 ### Cart rules
 
@@ -788,12 +794,12 @@ The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public 
 
 - [x] Phase 2 — Verify distinct users, addresses and credentials for identical inputs. Test cross-owner access and concurrent MCP requests. See [verification evidence](docs/PHASE_2.md#verified-results).
 - [x] Phase 3 — Applied revision `0002` through the dashboard. Verified live discovery, constrained carts, stale rejection, normal and high-value placement, retry, tracking and cancellation. See [test evidence](docs/PHASE_3.md#verified-results).
-- [ ] Phase 4 — Remove the diagnostic tool. Discover exactly the eight required names and run a real preview, approval, placement and tracking flow.
+- [x] Phase 4 — Verified the eight discovered schemas and all eight remote tools with fresh evaluator credentials. See [Phase 4 results](docs/PHASE_4.md#verified-results).
 - [ ] Phase 6 — Verify SSE chat responses stream incrementally through the host. Check that a browser refresh does not repeat an order.
 
 ### Configuration and delivery
 
-Keep secret values outside source control. [`.env.example`](.env.example) lists Phase 3 placeholders and non-sensitive settings.
+Keep secret values outside source control. [`.env.example`](.env.example) lists deployment placeholders and non-sensitive settings.
 
 | Configuration group | Items to describe |
 |---|---|
@@ -836,12 +842,12 @@ Begin the evaluation harness alongside the commerce layer and build the basic UI
 - [ ] Public repository created after the brief unlocked, with genuine work and commits across the build window.
 - [ ] No secrets, real bearer credentials, private addresses or model keys in files, history, screenshots or logs.
 - [ ] `README.md` covers local setup, dependencies, environment variables, migration and seed steps, launch commands, public links, safe demo access, test logins, feature status and known limitations.
-- [ ] README explains `POST /api/eval/token`, supported profiles, exact `/mcp` URL, bearer configuration, client setup, the eight tools and high-value retry behaviour.
+- [x] README explains `POST /api/eval/token`, supported profiles, exact `/mcp` URL, bearer configuration, client setup, the eight tools and high-value retry behaviour.
 - [ ] README includes the evaluation command, metrics, model identifiers, actual results, failures, cost assumptions and AI usage log. Add `EVALUATION.md` for detailed evidence if useful.
 - [ ] `ARCHITECTURE.md` matches the deployed system, including diagrams, schema, policy assumptions, provider selection, trade-offs and any changes from this plan.
 - [ ] `.env.example` contains placeholders. Demo credentials, if published for review, are isolated from administrative or real accounts.
 - [ ] The live app works from an incognito session without the developer present. Test signup, login, profile changes, cart, approval, tracking and cancellation.
-- [ ] Remote MCP Inspector can obtain or use a fresh test token, discover all eight tools and complete a real ordering flow. Check unauthorised calls and cross-user isolation separately.
+- [x] Remote MCP Inspector can obtain or use a fresh test token, discover all eight tools and complete a real ordering flow. Check unauthorised calls and cross-user isolation separately.
 - [ ] Verify the deployed chat and MCP path after inactivity, a restart and a fresh session. Ensure hosting and model access can remain available through 31 January 2027.
 - [ ] Prepare exactly three concise lines under the portal’s 600-character limit covering what works, how it is built and what comes next. Claim only features demonstrated on the live link.
 - [ ] Review both URLs before the irreversible submission. The participant should make the ownership declaration only after understanding the shipped code and verifying the claims.

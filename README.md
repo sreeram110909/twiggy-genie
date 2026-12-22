@@ -2,14 +2,15 @@
 
 India AI Open Round 2 · AI Engineer · Build
 
-**Phase 3 is live.** A signed-in diner can search, build a cart, preview a
-purchase, place a simulated order, track it and cancel before preparation.
-The [commerce REST API](#commerce-api) uses the same FastAPI service and
-private PostgreSQL as accounts and the v1 catalogue. The only MCP tool
-remains `ping`. The eight commerce tools, agent, UI and full evaluation are
-later work. There is no home page yet.
+**Phase 4 is live.** Connect a Streamable HTTP client to
+`https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/mcp` with a per-user bearer.
+All eight [MCP tools](#mcp-tool-reference) and the authenticated [commerce
+REST API](#commerce-api) share one FastAPI service and private PostgreSQL.
+Purchases are simulated. The Genie agent, UI and official evaluation remain
+future work. There is no home page yet.
 
-Read the [Phase 3 walkthrough and test evidence](docs/PHASE_3.md),
+Read the [Phase 4 verification report](docs/PHASE_4.md),
+[Phase 3 commerce guide](docs/PHASE_3.md),
 [architecture](ARCHITECTURE.md), [Phase 2 identity guide](docs/PHASE_2.md)
 and [historical Phase 1 checks](docs/PHASE_1.md). The shared Phase 1
 credentials have been retired.
@@ -32,7 +33,7 @@ curl -fsS "$PUBLIC_ORIGIN/health"
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST "$PUBLIC_ORIGIN/mcp"
 token=$(curl -fsS "$PUBLIC_ORIGIN/api/eval/token" \
   -H 'Content-Type: application/json' \
-  -d '{"diet":"veg","allergens":["peanut"],"city":"Pune","budget":500}' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' \
   | jq -er 'select(keys == ["token"]) | .token')
 test -n "$token"
 ```
@@ -65,15 +66,70 @@ twiggy_inspect() {
     npx --yes --package=node@24.24.0 --package=@modelcontextprotocol/inspector@2.20.0 \
       mcp-inspector --cli --config /dev/stdin --server twiggy --stored-auth-only "$@"
 }
-twiggy_inspect --method tools/list --strict
-twiggy_inspect --method tools/call --tool-name ping
-unset token
+twiggy_inspect --method tools/list --strict |
+  jq -e '.tools | length == 8 and all(.[]; .inputSchema.type == "object" and .outputSchema.type == "object")'
+twiggy_call() {
+  local tool_name="$1"
+  shift
+  twiggy_inspect --method tools/call --tool-name "$tool_name" "$@"
+}
+twiggy_call view_cart | jq -e '.structuredContent.cart.items == []'
+twiggy_call search_restaurants --tool-arg query=D2114 --tool-arg max_total=300 \
+  --tool-arg strict_total=true | jq '.structuredContent.restaurants[].restaurant_id'
+twiggy_call get_menu --tool-arg restaurant_id=R085 | jq '.structuredContent.status'
+twiggy_call add_to_cart --tool-arg dish_id=D2114 --tool-arg max_total=300 \
+  --tool-arg strict_total=true --tool-arg expected_version=0 |
+  jq -e '.structuredContent.cart.total == "272.00"'
+receipt=$(twiggy_call preview_order)
+printf '%s\n' "$receipt" | jq '.structuredContent.cart'
+confirmation=$(printf '%s\n' "$receipt" | jq -er '.structuredContent.confirmation_id')
 ```
 
-Check an object input with no declared fields, an object output requiring a
-string `message`, `isError: false` and `structuredContent` of `{"message":"pong"}`.
-Repeat the POST and Inspector calls to exercise a different user. The isolated
-ownership check is in `tests/test_eval_token.py` and `tests/test_identity.py`.
+Review the receipt with the diner. For this ₹272 simulated example, run the
+following only after approval. Track and cancel promptly, before the default
+45-second preparation cutoff. There is no real payment or dispatch.
+
+```sh
+order=$(twiggy_call place_order --tool-arg "confirmation_id=$confirmation" |
+  jq -er '.structuredContent.order_id')
+twiggy_call track_order --tool-arg "order_id=$order" | jq '.structuredContent.order_status'
+twiggy_call cancel_order --tool-arg "order_id=$order" | jq '.structuredContent.status'
+unset token receipt confirmation order
+```
+
+If the diner declines at either approval stage, stop the purchase and use
+this command instead of placing the order.
+
+```sh
+twiggy_call preview_order --tool-arg "decline_confirmation_id=$confirmation" |
+  jq -e '.structuredContent.status == "confirmation_declined"'
+unset token receipt confirmation
+```
+
+## MCP tool reference
+
+All arguments go directly in the tool's arguments object. Omit unused keys.
+Do not send nulls, a user ID, an address, computed prices or a nested request.
+Use JSON numbers for rupees, strict booleans and whole quantities. The CLI
+uses the discovered schema to parse each `--tool-arg` value.
+
+| Tool | Arguments | Result |
+| --- | --- | --- |
+| `search_restaurants` | Optional filters, constraints, quantity, `switch` or `replace_dish_id` | Restaurants with matching variants, candidate totals and ETA |
+| `get_menu` | `restaurant_id`, optional `query`, `quantity`, `eligible_only` and `switch` | Menu, availability and dish details |
+| `add_to_cart` | `dish_id`, operation, quantity, replacement target, version and constraints as applicable | Updated basket or rejection with guidance |
+| `view_cart` | Empty object | Current cart including version, limits and issues |
+| `preview_order` | Empty object, version and applicable constraints, or `decline_confirmation_id` **alone** | Receipt, expiring ID, blocking reason or immediate invalidation |
+| `place_order` | `confirmation_id`, optional `high_value_approved` | Order, additional approval challenge or rejection |
+| `track_order` | `order_id` | Current stage, purchased items, ETA and cancellation window |
+| `cancel_order` | `order_id` | Cancellation result for an existing order |
+
+Read `structuredContent.status` and `isError`. A request for extra approval
+is a normal next step. Rejections such as `budget_exceeded`, `stale_cart` or
+`stale_preview` set `isError=true`. Inspector may exit with code 5 for these
+tool errors. Text summarizes broad searches. All matching variants are in
+`structuredContent`. The [Phase 4 report](docs/PHASE_4.md) includes verified
+examples, failure modes, testing steps and measured resource use.
 
 ## Registered users
 
@@ -107,8 +163,9 @@ A saved address looks like the following fictional example.
 
 Use the web session from [Registered users](#registered-users). Send the exact
 Origin and CSRF header on every POST. Read `status` in the response, including
-when the HTTP request succeeded. For example, `budget_exceeded` leaves the
-cart unchanged. Missing credentials return HTTP 401, bad browser protection
+when the HTTP request succeeded. A blocked edit preserves the cart. A blocked preview
+can tighten its limits while keeping all quantities unchanged.
+Missing credentials return HTTP 401, bad browser protection
 403, and malformed input 400 or 422. No real payment or dispatch takes place.
 
 | Route | Accepted input and behaviour |
@@ -117,7 +174,7 @@ cart unchanged. Missing credentials return HTTP 401, bad browser protection
 | `GET /api/restaurants/{restaurant_id}/menu` | Optional `query`, `quantity`, `switch` and `eligible_only` query parameters. Set `eligible_only=false` to inspect other dishes with blocking issues. Closed restaurants are marked unavailable. |
 | `GET /api/cart` | Returns the active basket, version, destination summary, limits and issues. An empty basket is valid. |
 | `POST /api/cart/items` | Send `dish_id` and optionally `quantity`, `operation`, `expected_version` and purchase constraints. `add` increments by one by default. `set` requires a quantity. `remove` deletes a line by ID. `replace` also requires `replace_dish_id` for the old line. |
-| `POST /api/orders/preview` | Send `{}` for the current cart, or pass constraints and the expected version. A valid receipt has an expiring `confirmation_id`. A new preview supersedes the previous one. |
+| `POST /api/orders/preview` | Send `{}` for the current cart, or pass constraints and the expected version. A valid receipt has an expiring `confirmation_id`. A new preview supersedes the previous one. Send `decline_confirmation_id` alone to invalidate a specific approval. |
 | `POST /api/orders/place` | Send only the approved `confirmation_id` on the first call. Follow the approval sequence below. |
 | `GET /api/orders/{order_id}` | Read the owner's receipt, estimated duration, simulated status and cancellation cutoff. |
 | `POST /api/orders/{order_id}/cancel` | Cancel a placed or accepted order. The server checks the stage again under a lock. |
@@ -132,10 +189,10 @@ different whole basket. Review it with the diner before using the `switch`
 cart operation and the current `expected_version`. Switching replaces all
 lines. A failed edit preserves the current contents.
 
-**External MCP clients in Phase 4 must forward binding constraints when
-selecting a dish.** The following is a Phase 3 REST example. The same binding
-fields must accompany the future cart tool call. A prior search alone cannot
-bind a purchase. Never pass a user ID, destination override or computed price.
+**External MCP clients must forward binding constraints** when selecting
+a dish. The following fields work for both `add_to_cart` and the REST cart
+operation. A prior search alone cannot bind a purchase. The selected
+destination comes from the authenticated account.
 
 ```json
 {
@@ -156,7 +213,14 @@ illustration assumes Bengaluru at 12.9750, 77.5580. Different destinations
 change ETA. Ingredient checks rely on the supplied labels and cannot guarantee
 kitchen cross-contact safety.
 
-Omitted constraints persist across edits and previews. To relax a limit
+Send `expected_version` on edits to detect stale state and avoid double
+increments after an uncertain response. It is mandatory for a whole-basket
+switch or limit revision. A failed cart edit leaves the cart unchanged.
+
+Omitted constraints persist across edits and previews. A valid blocked
+preview on a populated cart saves tighter restrictions, keeps the existing
+lines, and returns the effective cart and version without a usable ID.
+Retried previews cannot drop those restrictions by omitting them. To relax a limit
 after explicit consent, send `revise_limits=true`, the current `expected_version`
 and the revised field values on an edit or preview. Explicitly set
 `strict_total=false` to change “under” to “up to”. An approved one-order
@@ -176,7 +240,10 @@ is a proposal only. A switch needs its own approval and a new receipt.
    `{"confirmation_id":"<same id>","high_value_approved":true}`.
    A premature flag fails. An ordinary retry repeats the challenge.
    A duplicate successful placement returns the original order ID.
-4. Track the order by ID. The simulation uses elapsed seconds from placement.
+4. On refusal send `decline_confirmation_id` alone to `preview_order`. Wait
+   for `confirmation_declined`. This leaves the basket unchanged. An order
+   that already committed must be tracked or cancelled separately.
+5. Track the order by ID. The simulation uses elapsed seconds from placement.
    PLACED starts at 0, ACCEPTED at 15, PREPARING at 45, OUT_FOR_DELIVERY
    at 90 and DELIVERED at 150. Cancellation is permitted strictly before
    PREPARING. These accelerated timings are separate from food delivery ETA.
@@ -235,8 +302,8 @@ Stop Uvicorn with Ctrl+C. Clear sensitive variables with
 Pushes and pull requests exercise migrations, PostgreSQL tests and the Docker
 container. The manual `gh workflow run ci.yml --ref main` check tests public
 readiness and missing-bearer rejection from GitHub without credentials.
-See [Phase 3 release and recovery](docs/PHASE_3.md#release-and-recovery) for
-the dashboard migration and release sequence.
+Phase 4 uses the existing database without a migration. See the
+[release notes](docs/PHASE_4.md#release-and-recovery) for verification steps.
 
 ## AI usage log
 
@@ -266,3 +333,7 @@ the dashboard migration and release sequence.
 | 22 Dec 2026 | Codex | Implemented expiring approvals, transactional placement, receipts, cancellation, simulation and session-based REST routes. Fixed strict-limit carryover tests and cross-cart version reuse. |
 | 22 Dec 2026 | Codex | Ran disposable PostgreSQL tests including races, rollback and paise boundaries. Added a constrained Docker restart test and verified 140 tests locally and in Actions. |
 | 22 Dec 2026 | Codex | Applied the additive migration in the Northflank dashboard, checked existing row counts, verified live REST and Inspector flows, measured performance and prepared the Phase 3 walkthrough. |
+| 22 Dec 2026 | Codex | Reproduced dropped restrictions on blocked previews, preserved the tighter policy and added immediate refusal through the existing preview operation. Checked versioning, races and REST parity. |
+| 22 Dec 2026 | Codex | Replaced diagnostic ping with eight typed MCP tools using shared commerce logic. Fixed reflected malformed input and checked exact paise amounts and both response channels. |
+| 22 Dec 2026 | Codex | Added MCP scenarios T01–T15, authentication, rollback, concurrency and Docker restart checks. Ran 189 tests locally and in Actions, plus 46 MCP tests with one pool connection. |
+| 22 Dec 2026 | Codex | Verified public Inspector flows with fresh evaluator and personal credentials, recorded a timeout and successful replay, measured resource use, tested both README paths and prepared the Phase 4 walkthrough. |
