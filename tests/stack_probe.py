@@ -1,15 +1,18 @@
 """Run inside the limited application container with disposable PostgreSQL only."""
 
 import asyncio
+import json
 import os
 import resource
+import secrets
 from pathlib import Path
 from time import perf_counter
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 import httpx
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
-from pydantic import BaseModel
 from sqlalchemy import make_url
 
 from interfaces.main import create_app
@@ -25,30 +28,21 @@ def sample(stage):
     print(stage, "maxrss", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, memory, flush=True)
 
 
-class Intent(BaseModel, extra="forbid"):
-    query: str
-
-
 async def main():
     assert make_url(os.environ["DATABASE_URL"]).database == "twiggy_test"
     app = create_app()
     async with app.router.lifespan_context(app):
-        sample("Phase 4 app")
-        from langchain.chat_models import init_chat_model
-        from langgraph.graph import StateGraph, START, END
+        sample("Base")
+        from interfaces.chat import configure
 
-        graph = StateGraph(dict)
-        graph.add_node("check", lambda state: state)
-        graph.add_edge(START, "check")
-        graph.add_edge("check", END)
-        assert await graph.compile().ainvoke({"ok": True}) == {"ok": True}
+        os.environ.update(
+            GENIE_ENABLED="1", GEMINI_API_KEY="offline-test", GROQ_API_KEY="offline-test"
+        )
+        configure(app)
         sample("Graph")
-        clients = []
-        for name in ("google_genai:gemini-3.8-flash", "groq:openai/gpt-oss-20b"):
-            model = init_chat_model(name, api_key="offline-test", max_retries=0)
-            opts = {"strict": True} if name.startswith("groq:") else {}
-            clients.append(model.with_structured_output(Intent, method="json_schema", **opts))
-            sample(name)
+        for provider in ("gemini", "groq"):
+            app.state.providers.client(provider)
+            sample(provider)
         async with httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app), base_url=app.state.origin
         ) as client:
@@ -71,6 +65,72 @@ async def main():
                         print("450 dishes ms", round((perf_counter() - start) * 1000))
                         sample("MCP search")
                         del result
+            del client.headers["Authorization"]
+            profile.pop("city")
+            client.headers.update({"Origin": app.state.origin, "X-Twiggy-CSRF": "1"})
+            credentials = dict(username=secrets.token_hex(10), password=secrets.token_urlsafe())
+            address = dict(
+                city="Bengaluru",
+                label="Home",
+                address_text="Synthetic",
+                latitude=12.975,
+                longitude=77.558,
+            )
+            assert (
+                await client.post(
+                    "/api/auth/signup", json=dict(**profile, **credentials, address=address)
+                )
+            ).status_code == 201
+            assert (await client.post("/api/auth/login", json=credentials)).status_code == 204
+            # Patch only the external provider I/O. Real LangChain adapters and MCP.
+            value = json.dumps(
+                dict(
+                    intent="add",
+                    query=None,
+                    quantity=None,
+                    reference=None,
+                    preference="spicy",
+                    language="en",
+                )
+            )
+            answer = dict(
+                choices=[
+                    dict(
+                        index=0, message=dict(content=value, role="assistant"), finish_reason="stop"
+                    )
+                ],
+                model="openai/gpt-oss-20b",
+                id="test",
+            )
+            with (
+                patch(
+                    "google.genai.models.AsyncModels.generate_content",
+                    new=AsyncMock(side_effect=TimeoutError),
+                ),
+                patch(
+                    "groq.resources.chat.completions.AsyncCompletions.create",
+                    new=AsyncMock(return_value=answer),
+                ),
+            ):
+                for revision, message in enumerate(["order something spicy under 300", "no"]):
+                    r = await client.post(
+                        "/api/chat",
+                        json=dict(
+                            event_id=str(uuid4()), expected_revision=revision, message=message
+                        ),
+                    )
+                    events = [
+                        json.loads(line[6:])
+                        for line in r.text.splitlines()
+                        if line.startswith("data: ")
+                    ]
+                    assert events[-1]["type"] == "turn_completed", [e["type"] for e in events]
+                    if revision == 0:
+                        assert events[-1]["conversation"]["state"] == "AWAITING_CONFIRMATION"
+                        assert [m["result"] for m in events[-1]["usage"]] == ["timeout", "ok"]
+                    else:
+                        assert any(e.get("status") == "confirmation_declined" for e in events)
+                    sample("Integrated chat")
         await asyncio.to_thread(app.state.identity.passwords.hash, "synthetic")
         assert app.state.engine.pool.checkedout() == 0
         sample("Argon2")
