@@ -130,6 +130,7 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     chat.configure(app)
+    app.get("/api/session")(auth.session_info)
     app.include_router(auth.router)
     app.include_router(commerce.router)
     app.include_router(profiles.router)

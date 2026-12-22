@@ -32,7 +32,10 @@ function Trace({ trace }: { trace: Genie["live"] }) {
     <details
       className="trace"
       onToggle={(e) => {
-        if (e.currentTarget.open)
+        if (
+          e.currentTarget.open &&
+          !e.currentTarget.closest(".transcript")?.querySelector(".option")
+        )
           e.currentTarget
             .closest(".transcript")
             ?.lastElementChild?.scrollIntoView({ block: "end" });
@@ -111,7 +114,11 @@ function Decision({ g }: { g: Genie }) {
   if (t.recovery_required)
     return (
       <section className="card stack">
-        <h2>Interrupted request</h2>
+        <h2>
+          {t.recovery_kind === "place_order"
+            ? "Did my order go through?"
+            : "Interrupted request"}
+        </h2>
         {matched ? (
           <>
             <p>
@@ -337,7 +344,10 @@ export function Chat({ g }: { g: Genie }) {
   const { conversation: t, cart } = g.snapshot;
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    end.current?.scrollIntoView({ block: "end" });
+    if (t.options.length && !g.pending) {
+      const bubbles = end.current?.parentElement?.querySelectorAll(".bubble");
+      bubbles?.[bubbles.length - 1]?.scrollIntoView({ block: "start" });
+    } else end.current?.scrollIntoView({ block: "end" });
   }, [t.revision, g.pending, g.live.steps.length, !!t.preview]);
   if (
     !t.messages.length &&
@@ -351,9 +361,7 @@ export function Chat({ g }: { g: Genie }) {
     <div className="stack transcript">
       <h1>Chat with Genie</h1>
       {t.messages.map((m, i) => {
-        const record = g.history.get(
-          t.revision - Math.floor((t.messages.length - i - 1) / 2),
-        );
+        const record = g.history.get(m.revision ?? -1);
         if (m.role === "user")
           return (
             <div className="bubble" key={i}>
@@ -369,7 +377,8 @@ export function Chat({ g }: { g: Genie }) {
             </b>
             {record && <Trace trace={record.trace} />}
             {record?.trace.issue && <IssueText issue={record.trace.issue} />}
-            {last && (t.options.length || t.preview) ? (
+            {(!last && m.text.length > 155) ||
+            (last && (t.options.length || t.preview)) ? (
               <details>
                 <summary>Full response</summary>
                 <div className="message">{m.text}</div>
@@ -393,7 +402,19 @@ export function Chat({ g }: { g: Genie }) {
       ) : (
         <Decision g={g} />
       )}
-      {g.error && <p role="alert">{g.error}</p>}
+      {g.session.inference_status === "exhausted" && (
+        <section className="card stack">
+          <h3>Your AI turns are used up</h3>
+          <p>
+            You can still browse the menu, change your basket and review an
+            order.
+          </p>
+          <Link to="/explore" className="button">
+            Explore dishes
+          </Link>
+        </section>
+      )}
+      {g.error && !g.snapshot.matched_order_id && <p role="alert">{g.error}</p>}
       {!g.busy &&
         !t.recovery_required &&
         cart.items.length === 1 &&

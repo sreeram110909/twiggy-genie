@@ -96,7 +96,9 @@ async def resume(request: Request, who: Principal = Depends(session)):
         view.update(
             preview=None, decision_id=view["decision_id"] if view["recovery_required"] else None
         )
-    return dict(conversation=view, cart=cart, order=order,
+    from intelligence.resolver import tighten
+    effective_limits = tighten(cart["limits"], thread.memory.limits)
+    return dict(conversation=view, cart=cart, order=order, effective_limits=effective_limits,
                 receipt_status=validity, matched_order_id=matched)
 
 

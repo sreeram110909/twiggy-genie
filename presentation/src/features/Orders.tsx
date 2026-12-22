@@ -305,3 +305,44 @@ export function Tracking({
     </section>
   );
 }
+
+export function ReceiptPanel({ id }: { id: string }) {
+  const { data } = useQuery({
+    queryKey: ["order", id],
+    queryFn: () => api<Order>("/orders/" + id),
+  });
+  if (!data?.order_status) return <p>Checking receipt…</p>;
+  return (
+    <section className="stack">
+      <h2 className="flex items-center gap-3">
+        <ShoppingBag />
+        Your order
+      </h2>
+      <b>
+        #{id.slice(0, 8)} · {status(data.order_status)}
+      </b>
+      <hr />
+      {data.items.map((line) => (
+        <div className="basket-line" key={line.dish_id}>
+          <Food name={line.name} />
+          <div>
+            <b>
+              {line.quantity} × {line.name}
+            </b>
+            <p>{money(line.line_total)}</p>
+          </div>
+        </div>
+      ))}
+      <hr />
+      <p>Placed {date(data.placed_at)}</p>
+      <p>Original estimate · {data.eta_minutes} min</p>
+      <h2 className="row">
+        Total <span>{money(data.total)}</span>
+      </h2>
+      <Link to={"/orders/" + id} className="button">
+        Open receipt
+      </Link>
+      <small>Simulated order · No payment</small>
+    </section>
+  );
+}

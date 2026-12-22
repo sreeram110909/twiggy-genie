@@ -700,3 +700,29 @@ summary svg {
     display: block;
   }
 }
+.transcript .option {
+  padding: 14px 18px;
+}
+.option .food {
+  max-width: 22%;
+  max-height: 110px;
+}
+.transcript .option details {
+  margin-top: 8px;
+  padding-top: 6px;
+  font-size: 15px;
+}
+.option .fits {
+  padding: 8px 12px;
+}
+.transcript .bubble {
+  scroll-margin-top: 5px;
+}
+@media (max-width: 760px) {
+  .transcript .option {
+    padding: 12px;
+  }
+  .option .food {
+    max-width: 28%;
+  }
+}

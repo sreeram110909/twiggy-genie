@@ -184,9 +184,12 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
             ?
           </h1>
           <p>
-            {diets[c.limits.diet]} · {c.destination.city} ·{" "}
-            {c.limits.exclude_allergens.length
-              ? "Excluding " + c.limits.exclude_allergens.map(label).join(", ")
+            {diets[g.snapshot.effective_limits.diet]} · {c.destination.city} ·{" "}
+            {g.snapshot.effective_limits.exclude_allergens.length
+              ? "Excluding " +
+                g.snapshot.effective_limits.exclude_allergens
+                  .map(label)
+                  .join(", ")
               : "No saved exclusions"}
           </p>
         </div>
@@ -397,9 +400,12 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
             </>
           )}
           <p>
-            {diets[c.limits.diet]} ·{" "}
-            {c.limits.exclude_allergens.length
-              ? "Excluding " + c.limits.exclude_allergens.map(label).join(", ")
+            {diets[g.snapshot.effective_limits.diet]} ·{" "}
+            {g.snapshot.effective_limits.exclude_allergens.length
+              ? "Excluding " +
+                g.snapshot.effective_limits.exclude_allergens
+                  .map(label)
+                  .join(", ")
               : "Check each dish’s listed allergens"}
           </p>
         </>

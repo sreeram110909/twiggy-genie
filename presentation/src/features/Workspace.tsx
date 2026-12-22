@@ -1,5 +1,5 @@
 import { Account, ProfilePage, Connections } from "./Account";
-import { Orders, OrderPage } from "./Orders";
+import { Orders, OrderPage, ReceiptPanel } from "./Orders";
 import { Link, NavLink, useLocation, Routes, Route } from "react-router";
 import { useEffect, useRef } from "react";
 import {
@@ -42,7 +42,19 @@ export function Workspace({ session }: { session: AccessState }) {
   const count = cart.items.reduce((a, i) => a + i.quantity, 0);
   const demo = session.account_kind === "demo";
   const info = session.inference_status;
-  const aside = pathname.startsWith("/profile") ? (
+  const receipt =
+    g.snapshot.matched_order_id ||
+    (pathname.startsWith("/orders/")
+      ? pathname.split("/").pop()
+      : !count &&
+          (pathname === "/orders" ||
+            (pathname === "/genie" &&
+              g.snapshot.conversation.state === "ORDER_PLACED"))
+        ? g.snapshot.order?.order_id
+        : null);
+  const aside = receipt ? (
+    <ReceiptPanel id={receipt} />
+  ) : pathname.startsWith("/profile") ? (
     <Account g={g} />
   ) : (
     <Basket g={g} close={() => sheet.current?.close()} />

@@ -24,7 +24,7 @@ function App() {
     queryKey: ["session"],
     queryFn: async () => {
       try {
-        const data = await api<Session>("/auth/session");
+        const data = await api<Session>("/session");
         bindSession(data.session_marker);
         return { ...data, offset: Date.parse(data.server_time) - Date.now() };
       } catch (e) {
@@ -34,17 +34,31 @@ function App() {
     },
   });
   useEffect(() => {
-    function end() {
+    function end(event?: Event) {
       bindSession("");
       cache.clear();
-      window.location.replace("/");
+      window.location.replace(event?.type === "signed-out" ? "/" : "/?ended");
     }
     function renew() {
       void session.refetch();
     }
     window.addEventListener("session-ended", end);
+    window.addEventListener("signed-out", end);
     window.addEventListener("focus", renew);
     const s = session.data;
+    const next = s?.next_eligible_at
+      ? setTimeout(
+          renew,
+          Math.max(
+            1000,
+            Date.parse(s.next_eligible_at) - Date.now() - s.offset + 100,
+          ),
+        )
+      : undefined;
+    const restored = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", restored);
     const timer = s
       ? setTimeout(
           end,
@@ -53,8 +67,11 @@ function App() {
       : undefined;
     return () => {
       window.removeEventListener("session-ended", end);
+      window.removeEventListener("signed-out", end);
       window.removeEventListener("focus", renew);
       clearTimeout(timer);
+      clearTimeout(next);
+      window.removeEventListener("pageshow", restored);
     };
   }, [session.data]);
   if (session.isPending)

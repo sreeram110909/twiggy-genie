@@ -25,7 +25,7 @@ async def test_manual_and_agent_share_constraints(chat):
 
 
 async def test_web_limits_and_session(chat):
-    session = (await chat.http.get("/api/auth/session")).json()
+    session = (await chat.http.get("/api/session")).json()
     assert session["account_kind"] == "registered"
     assert session["remaining_inference_turns"] == 4
     await chat.send("under 200")
@@ -84,3 +84,33 @@ async def test_lost_order_resolves_by_exact_confirmation(chat, monkeypatch):
     chat.rev = current["conversation"]["revision"]
     assert (await chat.send("track"))["state"] == "ORDER_PLACED"
     assert chat.tools() == ["track_order"] and len(sent) == 1
+
+
+async def test_user_switch_marker_rejects_stale_actions(chat):
+    r = await chat.http.post("/api/chat", headers={"X-Twiggy-Session":"old-session"},
+        json=dict(event_id=str(uuid4()), expected_revision=0, message="add D2114"))
+    assert r.status_code == 401
+    assert not (await chat.http.get("/api/cart")).json()["cart"]["items"]
+
+
+async def test_pending_constraints_apply_to_manual_edits(chat):
+    await chat.send("under 300 within 30 minutes no tree nuts")
+    snapshot = (await chat.http.get("/api/chat")).json()
+    effective = snapshot["effective_limits"]
+    assert effective["max_eta_minutes"] == 30
+    assert effective["strict_total"] and "tree_nut" in effective["exclude_allergens"]
+    await chat.send(basket_edit={"dish_id":"D2107", "expected_version":0})
+    assert not chat.events[-1]["usage"]
+    assert not (await chat.http.get("/api/cart")).json()["cart"]["items"]
+
+
+async def test_static_boundaries(chat):
+    from interfaces.web import DIST
+    if not DIST.exists():
+        pytest.skip("Run npm run build to check the production bundle")
+    for route in ("/","/genie","/orders","/restaurants/R085","/profile/connections"):
+        response = await chat.http.get(route)
+        assert response.status_code == 200 and "text/html" in response.headers["content-type"]
+        assert "frame-ancestors 'none'" in response.headers["content-security-policy"]
+    for route in ("/api/unknown", "/mcp/", "/assets/missing.js"):
+        assert (await chat.http.get(route)).status_code == 404

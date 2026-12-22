@@ -242,7 +242,10 @@ async def respond(state: Flow):
     summary = t.intent.intent if t.intent else t.command
     t.thread.messages = (
         t.thread.messages
-        + [{"role": "user", "action": summary}, {"role": "assistant", "text": t.answer[:1800]}]
+        + [
+            {"role": "user", "action": summary, "revision": t.thread.revision},
+            {"role": "assistant", "text": t.answer[:1800], "revision": t.thread.revision},
+        ]
     )[-8:]
     t.m.active = None
     await t.persist(t.thread, True)

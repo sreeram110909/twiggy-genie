@@ -1,4 +1,4 @@
-# Only ship the Python service and its pinned dependencies.
+# Allow only the service and frontend build inputs.
 **
 !requirements.txt
 !interfaces/

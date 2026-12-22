@@ -38,6 +38,8 @@ function reduce(t: Trace, e: StreamEvent): Trace {
       };
     case "message_delta":
       return { ...t, text: t.text + e.text };
+    case "turn_completed":
+      return { ...t, progress: "" };
     case "blocked":
       return { ...t, issue: e.issue };
     default:
@@ -54,6 +56,7 @@ export function useGenie(session: AccessState) {
   const [history, remember] = useState<Map<number, RecordTurn>>(new Map());
   const [error, report] = useState(""),
     [draft, setDraft] = useState("");
+  const [finishing, finish] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const profile = useQuery({
     queryKey: ["profile"],
@@ -69,6 +72,7 @@ export function useGenie(session: AccessState) {
   const state = snapshot.data,
     conversation = state?.conversation;
   const busy =
+    finishing ||
     !!pending ||
     !!conversation?.processing ||
     snapshot.isFetching ||
@@ -129,6 +133,7 @@ export function useGenie(session: AccessState) {
           );
         if (event.type === "turn_completed") {
           completed = true;
+          finish(true);
           setPending("");
           const c = event.conversation;
           remember((old) =>
@@ -168,6 +173,7 @@ export function useGenie(session: AccessState) {
         setPending("");
       }
       controller.current = null;
+      finish(false);
     }
   }
   return {

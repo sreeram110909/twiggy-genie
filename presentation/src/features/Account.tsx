@@ -42,7 +42,7 @@ export function Account({ g }: { g: Genie }) {
         onClick={async () => {
           try {
             await api("/auth/logout", {});
-            window.dispatchEvent(new Event("session-ended"));
+            window.dispatchEvent(new Event("signed-out"));
           } catch (e) {
             report(errorText(e));
           }
@@ -289,7 +289,7 @@ export function Connections({ g }: { g: Genie }) {
             required
             value={id}
             autoComplete="off"
-            pattern="[a-fA-F0-9-]{36}"
+            pattern="[a-fA-F0-9\-]{36}"
             onChange={(e) => setId(e.target.value)}
           />
         </label>

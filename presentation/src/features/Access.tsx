@@ -184,6 +184,12 @@ export function Access({
           </button>
         )}
       </header>
+      {home && new URLSearchParams(location.search).has("ended") && (
+        <p role="status" className="notice">
+          This session ended. Sign in again or start a new isolated demo. No
+          order was retried.
+        </p>
+      )}
       {home ? (
         <Welcome />
       ) : demo ? (

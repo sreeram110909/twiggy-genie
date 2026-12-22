@@ -179,7 +179,7 @@ def tighten(saved, delta):
         )
     if "max_eta_minutes" in delta:
         result["max_eta_minutes"] = min(
-            saved.get("max_eta_minutes", 1440), delta["max_eta_minutes"]
+            saved["max_eta_minutes"] if saved.get("max_eta_minutes") is not None else 1440, delta["max_eta_minutes"]
         )
     if "max_total" in delta:
         new = Decimal(delta["max_total"])

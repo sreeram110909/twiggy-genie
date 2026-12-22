@@ -107,7 +107,8 @@ export type Conversation = {
   revision: number;
   state: string;
   messages: (
-    { role: "assistant"; text: string } | { role: "user"; action: string }
+    | { role: "assistant"; text: string; revision?: number }
+    | { role: "user"; action: string; revision?: number }
   )[];
   options: Choice[];
   question: string | null;
@@ -128,6 +129,7 @@ export type Snapshot = {
   conversation: Conversation;
   cart: Cart;
   order: Order | null;
+  effective_limits: Limits;
   receipt_status?: string;
   matched_order_id?: string;
 };

@@ -1,4 +1,4 @@
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { ShoppingBag, Minus, Plus, Pencil, Trash2 } from "lucide-react";
 import { Tiffin, Food } from "../components/Brand";
 import { diets, label } from "./Preferences";
@@ -68,23 +68,14 @@ export function Stepper({
 }
 export function Basket({ g, close }: { g: Genie; close: () => void }) {
   const { cart: c, conversation: t } = g.snapshot;
-  const limits = c.limits,
+  const limits = g.snapshot.effective_limits,
     request = t.limits;
-  const max =
-    request.max_total && paise(request.max_total) < paise(limits.max_total)
-      ? request.max_total
-      : limits.max_total;
-  const strict =
-    (max === limits.max_total && limits.strict_total) ||
-    (!!request.strict_total &&
-      !!request.max_total &&
-      paise(request.max_total) === paise(max));
-  const excluded = [
-    ...new Set([
-      ...limits.exclude_allergens,
-      ...(request.exclude_allergens || []),
-    ]),
-  ];
+  const {
+    max_total: max,
+    strict_total: strict,
+    exclude_allergens: excluded,
+  } = limits;
+  const navigate = useNavigate();
   const disabled = g.busy || t.recovery_required;
   function quantity(line: Line, value: number) {
     close();
@@ -167,12 +158,7 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
           </>
         )}
         <dt>Diet</dt>
-        <dd>
-          {diets[limits.diet]}
-          {request.diet && request.diet !== limits.diet
-            ? " · " + diets[request.diet]
-            : ""}
-        </dd>
+        <dd>{diets[limits.diet]}</dd>
         <dt>Exclude</dt>
         <dd>{excluded.map(label).join(", ") || "None selected"}</dd>
         <dt>Budget</dt>
@@ -180,10 +166,10 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
           {strict ? "Under " : ""}
           {money(max)}
         </dd>
-        {(request.max_eta_minutes ?? limits.max_eta_minutes) != null && (
+        {limits.max_eta_minutes != null && (
           <>
             <dt>Time limit</dt>
-            <dd>{request.max_eta_minutes ?? limits.max_eta_minutes} min</dd>
+            <dd>{limits.max_eta_minutes} min</dd>
           </>
         )}
         {t.filters.min_spice != null && (
@@ -210,6 +196,18 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
             disabled={disabled}
             onClick={() => {
               close();
+              if (
+                t.preview &&
+                Date.parse(t.preview.expires_at) > Date.now() + g.session.offset
+              ) {
+                navigate("/genie");
+                requestAnimationFrame(() =>
+                  document
+                    .querySelector(".approval")
+                    ?.scrollIntoView({ block: "end" }),
+                );
+                return;
+              }
               void g.send({ message: "preview" }, "Review my order");
             }}
           >

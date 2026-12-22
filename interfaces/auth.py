@@ -156,7 +156,6 @@ async def revoke(token_id: UUID, request: Request, who: Principal = Depends(sess
         raise HTTPException(404, "Credential not found")
 
 
-@router.get("/session")
 async def session_info(request: Request, who: Principal = Depends(session)):
     """Owner-only hints. Only the dispatch ledger can actually reserve capacity."""
     import os

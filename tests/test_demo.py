@@ -24,7 +24,9 @@ async def demo(app, http, monkeypatch):
 
 
 async def send(client, message, revision=0, **kwargs):
-    data = dict(event_id=str(uuid4()), expected_revision=revision, message=message, **kwargs)
+    data = dict(event_id=str(uuid4()), expected_revision=revision, **kwargs)
+    if message is not None:
+        data["message"] = message
     response = await client.post("/api/chat", json=data)
     assert response.status_code == 200
     events = [json.loads(x[6:]) for x in response.text.splitlines() if x.startswith("data: ")]
@@ -258,3 +260,39 @@ async def test_private_runner_reuses_workflow_and_never_grants_public_chat(demo,
     assert any(e.get("status") == "confirmation_declined" for e in decline)
     fresh = await scenario(app, profile)
     assert not (await fresh(event))[-1]["conversation"]["preview"]
+
+
+async def test_browser_allowance_counts_turns_and_never_manual_actions(demo, app, monkeypatch):
+    from business_logic.inference import Budget
+
+    assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
+    session = (await demo.get("/api/session")).json()
+    assert session["remaining_inference_turns"] == 4
+    assert session["account_kind"] == "demo" and not session["can_manage_mcp_tokens"]
+    who = await app.state.identity.resolve(demo.cookies[app.state.cookie], "web")
+    monkeypatch.setenv("GENIE_USER_RPM", "10")
+    for key in ("GROQ_RPD", "GROQ_RPM", "GROQ_TPM", "GROQ_TPD", "GEMINI_RPD", "GEMINI_RPM"):
+        monkeypatch.setenv("GENIE_" + key, "999999")
+    for index in range(4):
+        budget = Budget(app.state.identity.sessions, who.user_id, who.token_id, uuid4())
+        assert await budget.reserve("groq") is None
+        if not index:
+            assert await budget.reserve("gemini") is None
+        current = (await demo.get("/api/session")).json()
+        assert current["remaining_inference_turns"] == 3 - index
+    assert current["inference_status"] == "exhausted" and current["next_eligible_at"]
+    result = await send(demo, None, basket_edit=dict(dish_id="D2114", expected_version=0))
+    assert result["conversation"]["preview"]["cart"]["total"] == "272.00"
+    assert result["usage"] == []
+
+
+async def test_order_events_and_history_belong_to_one_session(demo):
+    assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
+    await send(demo, "add D2114")
+    result = await send(demo, "yes", revision=1)
+    key = result["conversation"]["order_id"]
+    assert key
+    await demo.post("/api/auth/logout")
+    assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
+    assert not (await demo.get("/api/orders")).json()["orders"]
+    assert (await demo.get(f"/api/orders/{key}/events")).status_code == 404

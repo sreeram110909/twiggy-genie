@@ -3,10 +3,8 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from .schemas import Input
-
-
 from .commerce_schemas import Edit
+from .schemas import Input
 
 
 class BasketEdit(Edit):

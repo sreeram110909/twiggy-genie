@@ -66,3 +66,23 @@ test("mobile manual action, sheet, decline and stale-session isolation", async (
   await page.reload();
   await expect(page.locator(".welcome")).toBeVisible();
 });
+
+test("status falls back to reads after an interrupted stream without replay", async ({
+  page,
+}) => {
+  await account(page);
+  let writes = 0;
+  page.on("request", (req) => {
+    if (req.url().endsWith("/api/chat") && req.method() === "POST") writes++;
+  });
+  await page.route("**/orders/*/events", (route) => route.abort());
+  await send(page, "add D2114");
+  await page.locator(".approval .orange").click();
+  await expect(page.getByText("Periodic updates")).toBeVisible();
+  await expect(page.locator("li[aria-current=step]")).toHaveText("Accepted", {
+    timeout: 35000,
+  });
+  await page.reload();
+  await expect(page.getByText("View receipt")).toBeVisible();
+  expect(writes).toBe(2);
+});
