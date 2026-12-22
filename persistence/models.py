@@ -42,9 +42,7 @@ class User(Base):
     allergens: Mapped[list[str]] = mapped_column(ARRAY(Text))
     budget_paise: Mapped[int] = mapped_column(BigInteger)
     profile_version: Mapped[int] = mapped_column(server_default="1")
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         CheckConstraint(
             "(account_type='registered' AND login_identifier IS NOT NULL "
@@ -76,9 +74,7 @@ class Address(Base):
             postgresql_where=text("is_default"),
         ),
         CheckConstraint(f"city IN {CITIES}"),
-        CheckConstraint(
-            "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180"
-        ),
+        CheckConstraint("latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180"),
         CheckConstraint(
             "(coordinate_source='saved' AND address_text IS NOT NULL AND btrim(address_text)<>'') "
             "OR (coordinate_source='city_estimate' AND address_text IS NULL)"
@@ -122,9 +118,7 @@ class Restaurant(Base):
         Index("restaurants_city_open", "city", "is_open"),
         CheckConstraint("id ~ '^R[0-9]{3}$'"),
         CheckConstraint(f"city IN {CITIES}"),
-        CheckConstraint(
-            "latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180"
-        ),
+        CheckConstraint("latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180"),
         CheckConstraint("rating BETWEEN 0 AND 5 AND price_band BETWEEN 1 AND 4"),
     )
 
@@ -210,9 +204,7 @@ class Order(Base):
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
-    confirmation_id: Mapped[UUID] = mapped_column(
-        ForeignKey("confirmations.id"), unique=True
-    )
+    confirmation_id: Mapped[UUID] = mapped_column(ForeignKey("confirmations.id"), unique=True)
     cart_id: Mapped[UUID] = mapped_column(ForeignKey("carts.id"))
     cart_version: Mapped[int]
     total_paise: Mapped[int] = mapped_column(BigInteger)
@@ -250,14 +242,10 @@ class Conversation(Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), unique=True)
     state: Mapped[str]
     context: Mapped[dict] = mapped_column(JSONB)
-    pending_confirmation_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("confirmations.id")
-    )
+    pending_confirmation_id: Mapped[UUID | None] = mapped_column(ForeignKey("confirmations.id"))
     recent_messages: Mapped[list] = mapped_column(JSONB)
     revision: Mapped[int]
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (
         CheckConstraint("revision >= 0"),
         CheckConstraint(

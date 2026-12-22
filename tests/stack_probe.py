@@ -6,6 +6,7 @@ import os
 import resource
 import secrets
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import perf_counter
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -25,7 +26,120 @@ def sample(stage):
         for key in ("current", "peak", "max")
         if (root / ("memory." + key)).is_file()
     }
+    if memory:
+        stats = dict(line.split() for line in (root / "memory.stat").read_text().splitlines())
+        events = dict(line.split() for line in (root / "memory.events").read_text().splitlines())
+        memory.update(
+            anon=stats["anon"],
+            file=stats["file"],
+            working=int(memory["current"]) - int(stats["inactive_file"]),
+            limit_hits=events["max"],
+        )
+        assert int(events["oom"]) == 0 and int(events["oom_kill"]) == 0
+        assert memory["working"] < 230000000
     print(stage, "maxrss", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss, memory, flush=True)
+
+
+async def warm_demo(app):
+    """Observe actual SSE frames. Only the last HTTP transport is a fixture."""
+    from sqlalchemy import text
+    from starlette.responses import FileResponse
+
+    import interfaces.chat
+    from intelligence.resolver import simple
+
+    app.state.providers.order = ("groq",)
+
+    async def transport(self, request):
+        sample("During inference")
+        assert app.state.engine.pool.checkedout() == 0
+        answer = (
+            simple("search", query="dosa", preference="spicy")
+            if revision == 2
+            else simple("add", preference="spicy")
+        ).model_dump_json()
+        return httpx.Response(
+            200,
+            json=dict(
+                id="sample",
+                model="openai/gpt-oss-20b",
+                choices=[
+                    dict(
+                        index=0,
+                        message=dict(content=answer, role="assistant"),
+                        finish_reason="stop",
+                    )
+                ],
+                usage=dict(prompt_tokens=530, completion_tokens=70, total_tokens=600),
+            ),
+        )
+
+    original = interfaces.chat.frame
+
+    def observe(event):
+        if event["type"] in ("progress", "preview_ready"):
+            sample("SSE " + event["type"])
+        return original(event)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=app.state.origin,
+        headers={"Origin": app.state.origin, "X-Twiggy-CSRF": "1"},
+    ) as client:
+        consent = dict(
+            eligible_adult_in_india=True, synthetic_only=True, accept_provider_processing=True
+        )
+        assert (await client.post("/api/auth/demo", json=consent)).status_code == 204
+        with (
+            patch.object(httpx.AsyncHTTPTransport, "handle_async_request", transport),
+            patch.object(interfaces.chat, "frame", observe),
+        ):
+            for revision, message in enumerate(
+                ("order something spicy under 300", "no", "find a spicy dosa")
+            ):
+                start = perf_counter()
+                result = await client.post(
+                    "/api/chat",
+                    json=dict(event_id=str(uuid4()), expected_revision=revision, message=message),
+                )
+                assert "event: turn_completed" in result.text
+                if revision == 0:
+                    assert "event: preview_ready" in result.text
+                print(
+                    "Demo revision",
+                    revision,
+                    "ms",
+                    round(1000 * (perf_counter() - start)),
+                    "bytes",
+                    len(result.content),
+                )
+                sample("Groq path")
+        who = await app.state.identity.resolve(client.cookies[app.state.cookie], "web")
+        async with app.state.engine.connect() as db:
+            assert (
+                await db.scalar(
+                    text("SELECT count(*) FROM inference_usage WHERE user_id=:u AND outcome='ok'"),
+                    dict(u=who.user_id),
+                )
+                == 2
+            )
+    with TemporaryDirectory() as folder:
+        asset = Path(folder) / "fixture.bin"
+        with asset.open("wb") as output:
+            output.truncate(1024 * 1024)
+        size = 0
+
+        async def consume(message):
+            nonlocal size
+            size += len(message.get("body", b""))
+
+        sample("Before file")
+        await FileResponse(asset)(
+            {"type": "http", "method": "GET", "headers": []}, asyncio.Event().wait, consume
+        )
+        assert size == 1024 * 1024
+        sample("After 1 MiB file")
+    app.state.providers.order = ("gemini", "groq")
 
 
 async def main():
@@ -41,9 +155,14 @@ async def main():
             GENIE_GEMINI_ENABLED="1",
             GEMINI_API_KEY="offline-test",
             GROQ_API_KEY="offline-test",
+            GENIE_GROQ_TPM="999999",
+            GENIE_GROQ_RPM="999999",
+            GENIE_GROQ_RPD="999999",
+            GENIE_DEMOS_PER_DAY="999999",
         )
         configure(app)
         sample("Graph")
+        await warm_demo(app)
         for provider in ("gemini", "groq"):
             app.state.providers.client(provider)
             sample(provider)

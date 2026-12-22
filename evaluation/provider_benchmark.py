@@ -7,7 +7,6 @@ import logging
 import os
 from time import monotonic
 
-
 from intelligence.providers import Providers, Unavailable
 
 # Score only the required slots, before looking at outputs. Never issue tools.

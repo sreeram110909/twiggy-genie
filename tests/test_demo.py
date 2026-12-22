@@ -211,6 +211,7 @@ async def test_provider_outage_and_limit_leave_mcp_available(
 
 async def test_atomic_reservations_and_replay(guest, db, app, monkeypatch):
     import asyncio
+
     from business_logic.inference import Budget
 
     monkeypatch.setenv("GENIE_USER_RPM", "1")
@@ -229,8 +230,8 @@ async def test_atomic_reservations_and_replay(guest, db, app, monkeypatch):
 
 async def test_private_runner_reuses_workflow_and_never_grants_public_chat(demo, app, monkeypatch):
     from evaluation.genie import scenario
-    from interfaces.chat_schemas import ChatEvent
     from intelligence.resolver import simple
+    from interfaces.chat_schemas import ChatEvent
     from persistence.conversations import Conflict
 
     profile = dict(city="Bengaluru", diet="veg", allergens=[], budget=500)

@@ -7,7 +7,8 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 
 from persistence.database import setting
-from persistence.models import AuthToken, InferenceUsage as Usage
+from persistence.models import AuthToken
+from persistence.models import InferenceUsage as Usage
 
 
 @dataclass
