@@ -58,3 +58,24 @@ async def http(app):
         transport=httpx.ASGITransport(app=app), base_url=app.state.origin
     ) as client:
         yield client
+
+
+@pytest.fixture
+async def diner(app):
+    async def create(diet="veg", allergens=(), budget=300000, city="Bengaluru"):
+        identity = app.state.identity
+        token = await identity.provision(
+            city, dict(diet=diet, allergens=list(allergens), budget_paise=budget)
+        )
+        return (await identity.resolve(token, "mcp")).user_id
+
+    return create
+
+
+@pytest.fixture
+async def transact(app):
+    async def execute(action, owner, **kwargs):
+        async with app.state.identity.sessions.begin() as session:
+            return await action(session, owner, **kwargs)
+
+    return execute
