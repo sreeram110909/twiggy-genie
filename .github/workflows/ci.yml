@@ -38,6 +38,13 @@ jobs:
           python-version: "3.11"
       - run: python -m pip install -r requirements.txt
       - run: python -m pip check
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Type check, test and build the browser client
+        working-directory: presentation
+        run: npm ci && npm test && npm run build
       - name: Start disposable PostgreSQL 18 with a test certificate
         shell: bash
         run: |
@@ -155,6 +162,8 @@ jobs:
               print("MCP restart preserved decline, challenge, tracking and replay")
               print("Restart preserved owner, order and idempotent placement")
           PYTHON
+          (cd presentation && npm run e2e)
+          docker exec twiggy cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/memory.events
           docker stats --no-stream --format '{{.MemUsage}}' twiggy
           docker stop twiggy
           docker logs twiggy 2>&1 | grep 'Application shutdown complete'

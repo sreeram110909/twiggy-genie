@@ -139,6 +139,22 @@ async def warm_demo(app):
         )
         assert size == 1024 * 1024
         sample("After 1 MiB file")
+    dist = Path("presentation/dist")
+    if dist.exists():
+        sample("Before real UI")
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=app.state.origin
+        ) as browser:
+            assert (await browser.get("/genie")).status_code == 200
+            served = 0
+            for path in (dist / "assets").iterdir():
+                response = await browser.get("/assets/" + path.name)
+                assert "immutable" in response.headers["cache-control"]
+                response.raise_for_status()
+                served += len(response.content)
+            assert served > 0
+            print("UI bytes", served)
+        sample("After real UI")
     app.state.providers.order = ("gemini", "groq")
 
 
