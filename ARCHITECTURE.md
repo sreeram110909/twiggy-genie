@@ -101,7 +101,7 @@ flowchart TD
 | Persistence | PostgreSQL, SQLAlchemy, Psycopg, Alembic | Queryable data, versioned schema and atomic checkout |
 | MCP | Official Python MCP SDK, server and client | Shared remote tool contract and real-client testing |
 | Agent | LangGraph with LangChain model initialization | Explicit branches and replaceable model providers |
-| Models | Gemini Flash primary, Groq-hosted backup | Keep conversation usable during eligible provider failures |
+| Models | Groq GPT-OSS 20B first, Gemini Flash conditional on available free quota | Keep conversation usable during eligible provider failures |
 | Delivery | Docker, GitHub Actions, Northflank Developer Sandbox with a web service and private PostgreSQL 18 | One HTTPS origin and one operational environment |
 | Verification | Pytest, direct MCP tests, MCP Inspector, browser smoke tests | Verify policy, wire protocol and product separately. Add Playwright when time permits |
 
@@ -119,7 +119,7 @@ Pin compatible SDK and provider package versions at implementation time. Record 
 
 ## 3. Database architecture
 
-Use one PostgreSQL database with **11 application tables**. Keep identity, ownership, money, item quantities, statuses and approval state in relational columns. Use arrays for small canonical allergen sets and JSONB for validated snapshots and bounded conversation context. Migration metadata is separate.
+Use one PostgreSQL database with **12 application tables**. Keep identity, ownership, money, item quantities, statuses and approval state in relational columns. Use arrays for small canonical allergen sets and JSONB for validated snapshots and bounded conversation context. Migration metadata is separate.
 
 ### Relationships
 
@@ -127,6 +127,7 @@ Use one PostgreSQL database with **11 application tables**. Keep identity, owner
 erDiagram
     USERS ||--o{ ADDRESSES : saves
     USERS ||--o{ AUTH_TOKENS : receives
+    USERS ||--o{ INFERENCE_USAGE : consumes
     USERS ||--o{ CONVERSATIONS : owns
     USERS ||--o{ CARTS : owns
     USERS ||--o{ ORDERS : places
@@ -141,13 +142,14 @@ erDiagram
 
 ### Table responsibilities and principal fields
 
-The eleven application tables are live. [Models](persistence/models.py) and [revision 0002](persistence/migrations/versions/0002_commerce.py) specify the commerce columns and constraints. [Revision 0003](persistence/migrations/versions/0003_conversations.py) adds one conversation per owner. The unique user key indexes lookups. The confirmation link is nullable. The database checks the six states and a nonnegative revision.
+Revision [0004](persistence/migrations/versions/0004_demo_inference_usage.py) adds one inference ledger and a nullable demo grant to the eleven existing tables. [Models](persistence/models.py) and [revision 0002](persistence/migrations/versions/0002_commerce.py) specify the commerce columns and constraints. [Revision 0003](persistence/migrations/versions/0003_conversations.py) adds one conversation per owner. The unique user key indexes lookups. The confirmation link is nullable. The database checks the six states and a nonnegative revision.
 
 | Table | Principal fields | Invariant |
 |---|---|---|
 | `users` | ID, account type, login identifier, password hash, diet, allergens, budget, profile version, created time | Unique login for ordinary accounts. Each evaluation request gets a new identity |
 | `addresses` | ID, user ID, label, address text, city, latitude, longitude, coordinate source, default flag | Every address belongs to its owner. Distinguish saved locations from city estimates |
-| `auth_tokens` | ID, user ID, token digest, scope, expiry, revocation time | Store token digests. Distinguish web sessions from MCP access |
+| `auth_tokens` | ID, user ID, token digest, scope, expiry, revocation time, demo grant expiry | Store token digests. Distinguish web sessions from MCP access |
+| `inference_usage` | User, event, provider, start, result, duration and optional token counts | Unique per owner, event and provider. Time indexes support rolling provider and owner limits. No prompts. |
 | `restaurants` | Original ID, name, city, cuisine, raw description, coordinates, rating, opening hours, open flag, price band | Keep original IDs and raw text. Output uses a safe projection |
 | `dishes` | Original ID, restaurant ID, name, veg type, Jain flag, spice level, allergens, price, prep minutes, rating | Dish ID identifies an item even if the name repeats |
 | `carts` | ID, user ID, restaurant ID, status, version, active request limits, updated time | At most one active cart per user. An empty cart may have no restaurant |
@@ -485,7 +487,10 @@ Never hold locks while waiting for the model or a human. On an uncertain network
 - [Conversation storage](persistence/conversations.py) locks one row to claim a revision and writes the intended mutation before calling a tool. It keeps 32 event IDs, eight recent action and response entries, a decision ID distinct from the private confirmation, and the last verified receipt. There are no locks across network calls.
 - [The client](intelligence/mcp_client.py) uses the official Python SDK with HTTPX ASGI transport through the same authenticated `/mcp` route. It verifies the eight tools for every session. The private credential expires within 60 seconds and is deleted on exit. The independent public HTTPS endpoint remains available.
 - [Python routing](intelligence/decisions.py) allows at most six tool calls per turn. A lost purchase result requires a deliberate same-confirmation retry. The server can return an existing order. An uncertain edit is checked by reading the basket. See [tests and trade-offs](docs/PHASE_5.md).
-- The selected primary is `gemini-3.6-flash` and the fallback is Groq `openai/gpt-oss-20b`. A registered username selected through `GENIE_DEMO_USERNAME` is required for real inference. An absent or different login cannot send text to either provider. Use synthetic adult demo data only. A small vocabulary filter masks unfamiliar terms. It cannot prove anonymity. The UI, push tracking and full evaluation remain separate milestones.
+- Phase 5.1 uses Groq `openai/gpt-oss-20b` first. Gemini `gemini-3.6-flash` reached its daily ceiling. Keep it disabled until free quota and the paired comparison are verified. See [measurements and limitations](docs/PHASE_5_1.md).
+- `POST /api/auth/demo` requires explicit eligible adult, India, synthetic data and provider processing declarations. Each consent creates a fresh passwordless synthetic owner and an expiring web grant in one transaction. A public evaluator receives only an MCP credential. Neither identity inherits another user's state. The optional private synthetic login is separate from Try Genie.
+- Natural language passes through a vocabulary mask. That filter cannot guarantee anonymity. Never supply real data. Exact commands and approvals stay local. A request hook reserves each model attempt under a short PostgreSQL lock. A fallback consumes provider capacity while a distinct event counts once against its owner. Timeouts and interrupted attempts still count. Quota failures leave deterministic operations and MCP available.
+- The repository-only [trusted runner](evaluation/genie.py) provisions a fresh evaluator against disposable PostgreSQL, then calls the same claimed turn, LangGraph and authenticated MCP. Live inference requires explicit opt-in from the local runner. There is no public bearer-to-chat exchange.
 
 ### Five responsibilities in one short LangGraph workflow
 
@@ -577,9 +582,9 @@ Another eligible single-portion comparison at that address is `D2421`, Chole Bha
 ```mermaid
 flowchart TD
     A["LangGraph interpretation step"] --> B["LangChain model interface"]
-    B --> C["Gemini Flash"]
+    B --> C["Groq GPT-OSS 20B"]
     C -->|Response| D["Validate structured intent"]
-    C -->|Eligible temporary failure| E["Bounded retry or Groq fallback"]
+    C -->|Eligible temporary failure| E["Gemini Flash if enabled and available"]
     E -->|Response| D
     E -->|Unavailable| F["Preserve cart and explain failure"]
     D -->|Valid| G["Deterministic router"]
@@ -587,10 +592,10 @@ flowchart TD
     G --> I["Authorised MCP calls"]
 ```
 
-- Initialize models through LangChain `init_chat_model`. Select provider and model through server configuration. Use Gemini Flash as the primary and the validated Groq model as the backup.
+- Initialize models through LangChain `init_chat_model`. Select provider and model through server configuration. Default to Groq. Select another order only after comparison.
 - Supply the corresponding provider integrations and credentials. Verify both models against the same intent schema, multilingual examples and validation rules before enabling fallback. A configuration switch alone does not guarantee compatibility.
-- Use a finite timeout and bounded retries for eligible timeouts, temporary service errors and rate limits. Respect provider retry guidance and stop at the turn deadline.
-- Retry only the failed interpretation or formatting step. Never restart a completed cart mutation or checkout because a model failed to generate its final sentence.
+- Apply a deadline and at most one alternate provider on transient failure or exhausted provider capacity. Disable SDK retries. Respect provider retry guidance and stop at the turn deadline.
+- Fallback can only interpret language. Never restart a completed cart mutation or checkout because a model failed to generate its final sentence.
 - On invalid structured output, reject the malformed action. Ask a focused question or return a recoverable error if the system cannot resolve it safely.
 - When both providers are unavailable, preserve the conversation and cart. If a tool already completed, display its verified receipt or state directly. The eight commerce tools and evaluation token endpoint remain usable without model access.
 - Log provider, model, time, token usage, fallback and sanitized failure category. Record fallback costs and count retries in evaluations. Validate privacy settings before forwarding user text to another provider.
@@ -804,6 +809,7 @@ The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public 
 - [x] Phase 3 — Applied revision `0002` through the dashboard. Verified live discovery, constrained carts, stale rejection, normal and high-value placement, retry, tracking and cancellation. See [test evidence](docs/PHASE_3.md#verified-results).
 - [x] Phase 4 — Verified the eight discovered schemas and all eight remote tools with fresh evaluator credentials. See [Phase 4 results](docs/PHASE_4.md#verified-results).
 - [x] Phase 5 — Applied additive revision `0003` through the dashboard. Verified streamed receipts, revision recovery and live fallback. The pod reached its memory cap with zero recorded OOM kills. See [chat verification](docs/PHASE_5.md#verified-results) for the scope of local, CI and live checks.
+- [ ] Phase 5.1 — Verify the [reliability changes](docs/PHASE_5_1.md). The paired Gemini benchmark and live reverse failover require free quota.
 - [ ] Phase 6 — Verify SSE chat responses stream incrementally through the host. Check that a browser refresh does not repeat an order.
 
 ### Configuration and delivery
@@ -840,6 +846,7 @@ Open a fresh public repository after the 21 December unlock. Make genuine increm
 | 3 · 22–23 Dec | Commerce and safety. Dish-level search, ETA, menus, carts, output sanitization, restrictions, totals, confirmation, order creation, cancellation and simulation | Deterministic tests cover injection, closed restaurants, stale previews, high-value boundaries and duplicate requests |
 | 4 · 23 Dec | Complete MCP. All eight typed input and output schemas, bearer isolation, client guidance and diagnostic removal | Use real evaluation tokens in a remote client. Verify normal and adverse paths without an LLM |
 | 5 · 24 Dec | Intelligence. Short LangGraph workflow, stored conversation states, direct tool calls, consent gate and tested model fallback | Multi-turn quantity, swap, refusal, one-question clarification, second approval and provider failure work end to end |
+| 5.1 · 23 Dec | Isolated demo sessions, persistent budgets and resource measurements | Verify deployment and independent MCP. Compare providers within confirmed free quota |
 | 6 · 24–25 Dec | Presentation. React profile, streaming chat, activity trace, live cart, receipts, error states and order status | Complete the ordering journey from an incognito window. Refresh mid-conversation and recover correctly |
 | 7 · 25–26 Dec | Evaluation and differentiation. Run 40 official plus 15 targeted scenarios, fix regressions, verify Hinglish, memory and SSE | Publish measured results with failures and a reproducible before-and-after example. Verify bonus behaviour live |
 | 8 · 26 Dec | Release and walkthrough. Documentation, secrets review, deployment checks, final regression run and rehearsal | Public links and repository verified, submission wording ready and each design decision explainable |
@@ -870,7 +877,7 @@ Begin the evaluation harness alongside the commerce layer and build the basic UI
 | 1 · Injection protection | Omit raw catalogue descriptions from MCP and project approved fields | External assistants bypass Genie |
 | 2 · ₹2,000 approval | One optional flag backed by a persisted second stage | Keeps ordinary placement simple and rejects a premature flag |
 | 3 · Budget enforcement | Distinguish default, request limit and high-value approval | A warning alone cannot stop an unintended order |
-| 4 · Model rate limits | Configurable Gemini and tested Groq fallback | Keep commerce independent of model availability |
+| 4 · Model rate limits | Persistent budgets, Groq first, optional Gemini and deterministic commands | Keep commerce independent of model availability |
 | 5 · MCP deployment | Prove real remote transport in Phase 1 | Identify routing, authentication and lifespan issues early |
 | 6 · Hosting | Northflank Developer Sandbox for the evaluation build | Keep a single Docker deployment and preserve the PostgreSQL design within the free plan |
 | 7 · LangGraph complexity | Five responsibilities and explicit stored conversation states | Avoid interrupt replay and separate checkpoint persistence |

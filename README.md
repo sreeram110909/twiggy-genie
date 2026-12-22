@@ -2,7 +2,7 @@
 
 India AI Open Round 2 · AI Engineer · Build
 
-**Phase 5 is live for a restricted synthetic demo.** The authenticated
+**Genie supports isolated synthetic demo sessions.** The authenticated
 chat API streams tool progress and verified receipts. Connect an MCP client to
 `https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/mcp` with a per-user bearer.
 All eight [MCP tools](#mcp-tool-reference) and the authenticated [commerce
@@ -10,7 +10,8 @@ REST API](#commerce-api) share one FastAPI service and private PostgreSQL.
 Purchases are simulated. [Genie chat](#genie-chat) uses those same tools.
 The React interface and official evaluation remain future work. There is no home page yet.
 
-Read the [Phase 5 implementation and evidence](docs/PHASE_5.md),
+Read the [Phase 5.1 reliability report](docs/PHASE_5_1.md),
+[Phase 5 implementation and evidence](docs/PHASE_5.md),
 [Phase 4 verification report](docs/PHASE_4.md),
 [Phase 3 commerce guide](docs/PHASE_3.md),
 [architecture](ARCHITECTURE.md), [Phase 2 identity guide](docs/PHASE_2.md)
@@ -144,12 +145,13 @@ uses the non-Secure `twiggy_session` cookie.
 | Method and path | Input and result |
 | --- | --- |
 | `POST /api/auth/signup` | Username, password, diet, allergens, budget and an `address` object. 201 created, 409 duplicate. |
+| `POST /api/auth/demo` | [Explicit consent](#try-genie-without-a-shared-password). 204 starts an isolated synthetic web session. |
 | `POST /api/auth/login` | Username and password. 204 sets a fresh web session. |
 | `GET /api/profile` | Signed-in user's preferences, addresses and version. Budget and coordinates are decimal strings on reads to preserve precision. |
 | `PATCH /api/profile` | Send any of diet, allergens and numeric budget. Returns the current `profile_version`. |
 | `POST /api/addresses` | Address fields and optional `is_default`. Returns the saved address and its ID with 201. |
 | `PATCH /api/addresses/{address_id}` | Change address fields, or set `is_default` to true to switch. Include both numeric coordinates when changing cities. |
-| `POST /api/auth/mcp-token` | Authenticated, empty body. 201 returns `token_id` and `token`. Save both privately. The raw token is returned once. |
+| `POST /api/auth/mcp-token` | Registered account, empty body. 201 returns `token_id` and `token`. Save both privately. The raw token is returned once. |
 | `DELETE /api/auth/mcp-token/{token_id}` | Revoke your own personal bearer. 204 on success and 404 if unavailable. |
 | `POST /api/auth/logout` | 204 revokes the current web session and clears the cookie. Personal tokens stay independent until revoked or expired. |
 
@@ -256,16 +258,35 @@ after local setup. See [Phase 3 evidence and limitations](docs/PHASE_3.md).
 
 ## Genie chat
 
-The chat API uses the registered user's session cookie. The [walkthrough](docs/PHASE_5.md)
-includes an HTTP client example, events, failure cases, measurements and release status.
-Local chat is off by default. Set `GENIE_ENABLED=1` before starting Uvicorn.
-Use only synthetic data for an eligible adult demo. To permit real inference for one
-pre-registered demo login, set `GENIE_DEMO_USERNAME` and both server-side keys
-from [.env.example](.env.example) privately. Do not put a password in the server
-environment. All other logins can use deterministic commands without sending
-data to a model. MCP and REST commerce work independently of model availability.
+### Try Genie without a shared password
 
-1. Sign in and `GET /api/chat`. Record `conversation.revision`.
+This API demo is for eligible adult hackathon reviewers in India using synthetic
+information only. Groq may retain requests. If Gemini is enabled, Google may
+review free-tier requests and use them to improve products. Never enter real
+personal details, credentials, payment data or health information. The server
+masks unfamiliar words but cannot guarantee anonymity. Review [Google's terms](https://ai.google.dev/gemini-api/terms)
+and [Groq's data controls](https://console.groq.com/docs/your-data).
+
+Only after agreeing to all three conditions, send
+`POST /api/auth/demo` with JSON
+`{"eligible_adult_in_india":true,"synthetic_only":true,"accept_provider_processing":true}`.
+Use a fresh cookie jar, the exact service origin in `Origin`, and `X-Twiggy-CSRF: 1`.
+A 204 response sets a private 30-minute session cookie. Keep that cookie for
+chat. Every fresh demo has a separate synthetic Bengaluru profile, vegetarian
+diet, peanut exclusion and ₹500 budget. Sign out via `POST /api/auth/logout`
+when finished. Never share the cookie. An active login must sign out first.
+
+Chat defaults off locally. Set `GENIE_ENABLED=1` and supply a private Groq key
+only for approved synthetic use. `GENIE_TRY_ENABLED=0` disables guest access to
+models. The optional `GENIE_DEMO_USERNAME` is for one private synthetic login.
+Ordinary users retain deterministic chat. Gemini is off pending free capacity
+and comparison. See [.env.example](.env.example) for limits. Live interpretation
+allows up to two turns per minute and four per synthetic owner per rolling day,
+subject to shared capacity. Exact commands such as `cart`, `menu R007`,
+`add D2114` and `no` use no provider quota. Independent MCP evaluation
+uses only the bearer route. See the [Phase 5 walkthrough](docs/PHASE_5.md).
+
+1. Start a demo or sign in, then `GET /api/chat`. Record `conversation.revision`.
 2. `POST /api/chat` with the same cookie, exact `Origin`, `X-Twiggy-CSRF: 1` and
    JSON containing a fresh `event_id` UUID, `expected_revision` and `message`.
    Try `add D2114` for a compatible Bengaluru test account.
@@ -328,8 +349,7 @@ Stop Uvicorn with Ctrl+C. Clear sensitive variables with
 Pushes and pull requests exercise migrations, PostgreSQL tests and the Docker
 container. The manual `gh workflow run ci.yml --ref main` check tests public
 readiness and missing-bearer rejection from GitHub without credentials.
-Phase 5 adds `conversations` through revision `0003`. See the
-[release notes](docs/PHASE_5.md#release-and-recovery) before deploying.
+Phase 5.1 requires additive revision `0004`. Read the [migration and rollback steps](docs/PHASE_5_1.md#deployment-and-rollback) before deploying.
 
 ## AI usage log
 
@@ -370,3 +390,5 @@ Phase 5 adds `conversations` through revision `0003`. See the
 | 23 Dec 2026 | Codex | Reconnected to saved state, exercised the documented client example, reproduced a spice and dish-name mismatch with a personal bearer, revoked it and tested the correction. |
 | 23 Dec 2026 | Codex | Ran 258 tests, then repeated the 69 chat checks with a single database connection. Recorded production evidence and limits in the walkthrough report. |
 | 23 Dec 2026 | Codex | Rechecked the deployed Inspector flow and saved receipt. Recorded an interrupted search, verified three matching spicy dosas on a fresh request, and added a turn deadline test. Reran 259 tests and 70 single-connection checks. |
+| 23 Dec 2026 | Codex | Checked provider dashboards, staged migration 0004 through the Northflank dashboard, added isolated consent sessions, attempt accounting, a private workflow harness and constrained memory checks. Recorded benchmark failures, the alternate HTTP transport test mistake and outstanding quota checks in the Phase 5.1 report. |
+| 23 Dec 2026 | Codex | Verified 266 tests, constrained CI memory, the remote Inspector contract, isolated live demo streams and the production ledger. Left Gemini inactive after confirming the free daily cap. |
