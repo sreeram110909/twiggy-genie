@@ -270,3 +270,81 @@ async def test_invalid_config(db, monkeypatch, name, value):
     monkeypatch.setenv(name, value)
     with pytest.raises(RuntimeError, match=name):
         create_app()
+
+
+async def test_concurrent_bearers_keep_their_owners(app, http, db):
+    """Check ASGI request identity without adding a diagnostic API or echoing IDs."""
+    tokens = [
+        (await http.post(EVAL, json=dict(PREFS, city="Delhi"))).json()["token"] for _ in range(2)
+    ]
+    with db.connect() as c:
+        owners = {
+            digest_value: user_id
+            for digest_value, user_id in c.execute(
+                select(AuthToken.token_digest, AuthToken.user_id).where(
+                    AuthToken.token_digest.in_([digest(t) for t in tokens])
+                )
+            )
+        }
+    assert len(set(owners.values())) == 2
+
+    async def observed(scope, receive, send):
+        await app(scope, receive, send)
+        authorization = dict(scope["headers"])[b"authorization"].decode()
+        assert scope["state"]["principal"].user_id == owners[digest(authorization.split()[1])]
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=observed), base_url=app.state.origin
+    ) as client:
+        responses = await asyncio.gather(*(call(client, t) for t in tokens * 4))
+        assert all(
+            r.json()["result"]["structuredContent"] == {"message": "pong"} for r in responses
+        )
+
+
+async def test_phase_one_settings_grant_no_access(db, monkeypatch):
+    raw = secrets.token_urlsafe(32)
+    monkeypatch.setenv("PUBLIC_ORIGIN", HEADERS["Origin"])
+    monkeypatch.setenv("MCP_TOKEN_SHA256", digest(raw))
+    monkeypatch.setenv("MCP_TOKEN_EXPIRES_AT", str(int(time.time()) + 3600))
+    app = create_app()
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=app.state.origin
+        ) as client,
+    ):
+        assert (await call(client, raw)).status_code == 401
+
+
+async def test_profile_token_and_session_scopes(http, db):
+    await register(http)
+    with db.connect() as c:
+        session_id = c.scalar(
+            select(AuthToken.id).where(AuthToken.token_digest == digest(http.cookies[COOKIE]))
+        )
+    assert (await http.delete(TOKEN + "/" + str(session_id))).status_code == 404
+    assert (await http.get("/api/profile")).status_code == 200
+    for method, path in [("POST", TOKEN), ("POST", AUTH + "logout"), ("PATCH", "/api/profile")]:
+        assert (
+            await http.request(method, path, headers={"X-Twiggy-CSRF": ""}, json={"diet": "jain"})
+        ).status_code == 403
+
+
+async def test_incomplete_city_fails_closed(http, db):
+    from persistence.models import Restaurant
+
+    # Move one row temporarily in the disposable test DB and restore it even on failure.
+    with db.begin() as c:
+        old = c.scalar(select(Restaurant.city).where(Restaurant.id == "R001"))
+        c.execute(
+            update(Restaurant)
+            .where(Restaurant.id == "R001")
+            .values(city="Delhi" if old != "Delhi" else "Pune")
+        )
+    try:
+        response = await http.post(EVAL, json=dict(PREFS, city=old))
+        assert response.status_code == 503 and "token" not in response.json()
+    finally:
+        with db.begin() as c:
+            c.execute(update(Restaurant).where(Restaurant.id == "R001").values(city=old))

@@ -110,3 +110,14 @@ def test_evaluation_budget_only_when_absent(dataset):
     assert "budget" not in intents[0]["profile"]
     for value in (0, None, False):
         assert evaluation_profile({"profile": {"budget": value}})["budget"] is value
+
+
+def test_archive_checksum_failure_precedes_extraction(tmp_path, monkeypatch):
+    from io import BytesIO
+
+    from persistence import seed as importer
+
+    monkeypatch.setattr(importer, "urlopen", lambda *args, **kwargs: BytesIO(b"unexpected content"))
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        importer.download(tmp_path)
+    assert list(tmp_path.iterdir()) == []
