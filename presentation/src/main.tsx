@@ -1,0 +1,91 @@
+import { createRoot } from "react-dom/client";
+import { BrowserRouter, Navigate, useLocation } from "react-router";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+} from "@tanstack/react-query";
+import { useEffect } from "react";
+import { Access } from "./features/Access";
+import { api, ApiError, bindSession } from "./api/client";
+import type { Session } from "./api/contracts";
+import "./styles/global.css";
+
+const cache = new QueryClient({
+  defaultOptions: {
+    queries: { retry: false, refetchOnWindowFocus: false },
+    mutations: { retry: false },
+  },
+});
+function App() {
+  const { pathname } = useLocation();
+  const session = useQuery({
+    queryKey: ["session"],
+    queryFn: async () => {
+      try {
+        const data = await api<Session>("/auth/session");
+        bindSession(data.session_marker);
+        return { ...data, offset: Date.parse(data.server_time) - Date.now() };
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 401) return null;
+        throw e;
+      }
+    },
+  });
+  useEffect(() => {
+    function end() {
+      bindSession("");
+      cache.clear();
+      window.location.replace("/");
+    }
+    function renew() {
+      void session.refetch();
+    }
+    window.addEventListener("session-ended", end);
+    window.addEventListener("focus", renew);
+    const s = session.data;
+    const timer = s
+      ? setTimeout(
+          end,
+          Math.max(0, Date.parse(s.expires_at) - Date.now() - s.offset),
+        )
+      : undefined;
+    return () => {
+      window.removeEventListener("session-ended", end);
+      window.removeEventListener("focus", renew);
+      clearTimeout(timer);
+    };
+  }, [session.data]);
+  if (session.isPending)
+    return <div className="center">Opening Twiggy Genie…</div>;
+  if (session.isError)
+    return (
+      <div className="center">
+        <button className="button" onClick={() => session.refetch()}>
+          Reconnect
+        </button>
+      </div>
+    );
+  const refresh = async () => {
+    await session.refetch({ throwOnError: true });
+  };
+  const access = ["/", "/try", "/login", "/signup"].includes(pathname);
+  if (!session.data)
+    return access ? (
+      <Access key={pathname} page={pathname} refresh={refresh} />
+    ) : (
+      <Navigate to="/" replace />
+    );
+  return access ? (
+    <Navigate to="/genie" replace />
+  ) : (
+    <div className="center">Signed in</div>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={cache}>
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>
+  </QueryClientProvider>,
+);
