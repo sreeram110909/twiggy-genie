@@ -1,4 +1,4 @@
-"""REST validation and allowlisted commerce responses. Money on the wire is INR."""
+"""Shared REST and MCP validation and allowlisted commerce responses. Money on the wire is INR."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -102,6 +102,18 @@ class Edit(Versioned):
         ):
             raise ValueError("Remove a full line without changing its limits")
         return self
+
+
+class MenuInput(Input):
+    restaurant_id: Annotated[str, Field(pattern=r"^R[0-9]{3}$")]
+    query: Text | None = None
+    quantity: Quantity = 1
+    switch: StrictBool = False
+    eligible_only: StrictBool = True
+
+
+class OrderInput(Input):
+    order_id: UUID
 
 
 class Placement(Input):

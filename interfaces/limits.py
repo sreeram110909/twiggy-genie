@@ -83,16 +83,17 @@ def unique_fields(pairs):
     return obj
 
 
+def exact_json(body):
+    return json.loads(
+        body, parse_float=Decimal, parse_constant=Decimal, object_pairs_hook=unique_fields
+    )
+
+
 class ExactRequest(Request):
     async def json(self):
         # Keep the original decimal digits even at the upper bigint boundary.
         try:
-            return json.loads(
-                await self.body(),
-                parse_float=Decimal,
-                parse_constant=Decimal,
-                object_pairs_hook=unique_fields,
-            )
+            return exact_json(await self.body())
         except (ValueError, RecursionError, InvalidOperation):
             raise HTTPException(400, "Invalid JSON") from None
 
