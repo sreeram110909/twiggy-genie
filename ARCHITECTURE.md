@@ -3,7 +3,7 @@
 **India AI Open · Round 2 · AI Engineer · Build**  
 **Design baseline · 21 December 2026 · All schedule times in IST**
 
-> **Status · 22 December 2026** — [Phase 2 data and identity](docs/PHASE_2.md) is deployed on Northflank. PostgreSQL holds the v1 catalogue and user identities. The authenticated diagnostic tool from [Phase 1](docs/PHASE_1.md) remains the only MCP tool. Commerce, the agent and the UI remain planned.
+> **Status · 22 December 2026** — [Phase 3 commerce and safety](docs/PHASE_3.md) is deployed on Northflank. Eight session-protected REST routes use the [Phase 2 identities](docs/PHASE_2.md) and PostgreSQL catalogue. [Phase 1](docs/PHASE_1.md) diagnostic `ping` remains the only MCP tool. The eight MCP adapters, agent, streaming and UI remain planned.
 
 A diner should be able to say “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian” in Genie or another MCP-capable assistant. Twiggy should find a dish that satisfies the entire request, show the payable amount and wait for approval. If a later edit breaks the request, the user should understand why and keep control of the cart.
 
@@ -141,7 +141,7 @@ erDiagram
 
 ### Table responsibilities and principal fields
 
-The names below specify the intended data model. Exact column types and migration names will be checked against the implementation.
+The first ten tables are live. [Models](persistence/models.py) and [revision 0002](persistence/migrations/versions/0002_commerce.py) specify the commerce columns and constraints. Conversations remain planned.
 
 | Table | Principal fields | Invariant |
 |---|---|---|
@@ -269,11 +269,11 @@ The independent checks produced 212 offers without a qualifying dish. This justi
 
 ### Phase 2 implementation
 
-The [API reference](README.md#registered-users) lists the current routes. This phase implements the first five application tables in section 3. Alembic tracks revision `0001` separately. The remaining six application tables are planned. The approved identity and database decisions are as follows.
+The [API reference](README.md#registered-users) lists the current routes. This phase implements the first five application tables in section 3. Alembic tracks revision `0001` separately. Revision `0002` adds five commerce tables. The conversations table is deferred. The approved identity and database decisions are as follows.
 
 - Use case-insensitive usernames, Argon2id password hashes and separate 24-hour web and MCP credentials. Both lifetimes are configurable. Login sets a host-only cookie. Browser writes require the exact origin and a custom CSRF header. A logged-in owner can create and revoke personal MCP credentials. Logout revokes only the current web session.
 - Use a database digest lookup per request. Release the lookup connection before invoking the handler. Attach the principal to this request only. All owner-specific queries use its user ID. Lock the user row while changing relevant preferences or the active delivery address. Increment the version once for a material change. A partial unique index allows at most one default address.
-- Run one worker with two pooled PostgreSQL connections, no overflow, verified TLS and bounded checkout, connection and statement timeouts. Limit Argon2 work to one operation at a time. Apply byte limits and separate in-memory rate limits for login, signup, personal issuance and evaluation. The readiness check has a two-second deadline and requires the identity tables and catalogue counts.
+- Run one worker with two pooled PostgreSQL connections, no overflow, verified TLS and bounded checkout, connection and statement timeouts. Limit Argon2 work to one operation at a time. Apply byte limits and separate in-memory rate limits for login, signup, personal issuance and evaluation. The readiness check has a two-second deadline and checks identity tables and catalogue counts. Phase 3 also checks for the five commerce tables.
 - Require the four documented evaluator fields. Parse rupees from JSON decimal digits and store integer paise. The offline sample adapter applies ₹500 only when the budget key is absent. The API never fills in a missing budget.
 - Use a checksum-pinned temporary dataset download in CI and for dashboard imports. Check source parity and IDs before upserting both catalogue tables in one transaction. The serving image excludes the data and evaluation code.
 
@@ -362,6 +362,15 @@ flowchart TD
 6. Keep authorisation and business rules in commerce code even if a client misinterprets a string. Keyword filtering alone is insufficient.
 
 ## 7. Cart, budget and checkout
+
+### Phase 3 implementation
+
+The [REST API](README.md#commerce-api) is the current adapter. Use the authenticated owner from the web session. Search and menus are read-only. A client must carry the binding `diet`, `exclude_allergens`, `max_total`, `strict_total` and `max_eta_minutes` from the conversation into the cart edit. The future MCP adapter must follow the same rule. Cuisine, text, spice, rating and per-portion price are discovery filters. The server always checks the actual chosen ID.
+
+- A successful edit or preview merges limits into `carts.request_limits`. Omitted keys persist. Narrowing is automatic. Loosening requires `revise_limits=true`, the current `expected_version` and explicit changes. A one-order increase beyond the profile budget is valid only at the approved profile version. The profile still sets the safety floor for diets and allergens.
+- The first new basket after a purchase advances beyond the last purchased version. Clients should send the last seen version on every edit. It is mandatory on `switch` and limit revisions. Removal can clear unsafe items after a profile change even when another remaining line still blocks checkout. A cheaper suggestion is a separate, uncommitted proposal.
+- A preview lasts 300 seconds by default. The private snapshot includes the full address, receipt and request limits. Placement locks the owner, active cart, relevant catalogue rows and owner-scoped confirmation, reads PostgreSQL time and compares the recalculated snapshot. The displayed arrival clock advances with time. Its duration is bound to the preview. A retry of a consumed ID returns the saved purchase.
+- The server enforces the protocol below. A client must discard a declined decision and stop placement. There is no independent decline route in the eight REST operations. A new preview, material edit or expiration makes the old decision unusable. The future consent interface must handle explicit refusals.
 
 ### Cart rules
 
@@ -591,9 +600,9 @@ stateDiagram-v2
     CANCELLED --> [*]
 ```
 
-The five forward states come from the brief. `CANCELLED` is a terminal state for the required cancellation tool. The proposed policy permits cancellation before preparation begins. Show the current cancellation rule in responses.
+The five forward states come from the brief. `CANCELLED` is a terminal state for the required cancellation tool. Phase 3 permits cancellation strictly before preparation begins. Each order stores a copy of its transition thresholds. Default elapsed seconds are 15, 45, 90 and 150. Tracking and cancellation refresh state under the order lock. Show the current cancellation rule in responses.
 
-- Persist placement time, ETA and the timing information needed to reconstruct progress. Use deterministic elapsed-time thresholds. Record actual simulator timings when chosen and distinguish accelerated demo time from the displayed ETA.
+- Persist placement time, ETA and the timing information needed to reconstruct progress. Use deterministic elapsed-time thresholds. The accelerated demo clock runs independently of the displayed ETA.
 - Derive the current stage on reads and during active subscriptions. Persist transitions when appropriate. A process restart, idle period or browser refresh must preserve the correct stage.
 - Re-evaluate the stage inside the cancellation transaction. Prevent a race between cancellation and preparation. A cancelled order cannot progress to delivery. A delivered order cannot be cancelled.
 - Use a controllable clock in tests to cross thresholds without real-time sleeps. No dedicated queue or permanent worker is required for the simulator.
@@ -755,7 +764,7 @@ Use per-scenario evidence and aggregate totals. Distinguish estimated cost from 
 
 ### Hosting decision
 
-**22 December 2026 hosting update.** The diagnostic service runs on Northflank Developer Sandbox in London. Singapore and Delhi required paid upgrades. The free service uses one combined deployment built from the existing Dockerfile. The application still uses one HTTPS origin for FastAPI, embedded MCP and, in later phases, the compiled React app, Genie and simulator. Phase 2 uses the included private PostgreSQL 18 add-on in the same project. The dashboard shell ran the migration and two verified imports. A service-scoped runtime link provides the database URI.
+**22 December 2026 hosting update.** The application runs on Northflank Developer Sandbox in London. Singapore and Delhi required paid upgrades. The free service uses one combined deployment built from the existing Dockerfile. The application still uses one HTTPS origin for FastAPI, embedded MCP and, in later phases, the compiled React app and Genie. Phase 2 uses the included private PostgreSQL 18 add-on in the same project. The dashboard shell ran the migration and two verified imports. A service-scoped runtime link provides the database URI.
 
 The free plan is for evaluation and advertises always-on compute. The project must remain reachable through 31 January 2027. Verify the actual account limits, memory headroom and service availability. If the free plan cannot meet the gates, evaluate Azure for Students before considering any paid hosting. See the [Phase 1 hosting review](docs/PHASE_1.md#northflank-hosting-review) for constraints and deployment status.
 
@@ -778,12 +787,13 @@ The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public 
 ### Recheck the deployed service as features arrive
 
 - [x] Phase 2 — Verify distinct users, addresses and credentials for identical inputs. Test cross-owner access and concurrent MCP requests. See [verification evidence](docs/PHASE_2.md#verified-results).
+- [x] Phase 3 — Applied revision `0002` through the dashboard. Verified live discovery, constrained carts, stale rejection, normal and high-value placement, retry, tracking and cancellation. See [test evidence](docs/PHASE_3.md#verified-results).
 - [ ] Phase 4 — Remove the diagnostic tool. Discover exactly the eight required names and run a real preview, approval, placement and tracking flow.
 - [ ] Phase 6 — Verify SSE chat responses stream incrementally through the host. Check that a browser refresh does not repeat an order.
 
 ### Configuration and delivery
 
-Keep secret values outside source control. [`.env.example`](.env.example) lists Phase 2 placeholders and non-sensitive settings.
+Keep secret values outside source control. [`.env.example`](.env.example) lists Phase 3 placeholders and non-sensitive settings.
 
 | Configuration group | Items to describe |
 |---|---|
@@ -884,7 +894,7 @@ Begin the evaluation harness alongside the commerce layer and build the basic UI
 
 - The dataset supplies labels, a location and an availability snapshot. It cannot guarantee ingredient cross-contact, real-time traffic, actual delivery times or current restaurant operations.
 - One restaurant per active cart, parallel prep, the speed estimate, zero added fees, the default cancellation cutoff and spice mapping are deliberate product assumptions. Reconcile them with any later organiser clarification.
-- Finalise the confirmation lifetime, token lifetimes, simulator intervals, input bounds, timeout values and retry limits in configuration. Test expiry and boundary conditions. These values were not specified by the brief.
+- The configured preview lifetime is five minutes and the default quantity cap is 99 per dish. See the environment example for credential lifetimes and delivery thresholds. Revisit model timeouts and retry limits when implementing the agent. These values were not specified by the brief.
 - Pin and test the actual model versions, provider quotas, allowed hostnames, regional availability, database pool size and web-service memory headroom before release.
 - A single deployment simplifies operations but shares failure and capacity limits. Keep model requests asynchronous and bounded. Test that a busy chat cannot starve the public MCP endpoint.
 - The application simulates ordering and delivery. The design includes no real payment collection, dispatch network or actual food purchase.

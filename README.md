@@ -2,15 +2,17 @@
 
 India AI Open Round 2 · AI Engineer · Build
 
-**Phase 2 is live.** FastAPI serves account and profile APIs and a Streamable
-HTTP MCP server. Private PostgreSQL stores the official v1 catalogue and
-separate identities for diners and evaluators. The only tool is currently
-`ping`. Ordering, the eight commerce tools, the app UI and the agent are
-later phases. There is no home page or end-to-end ordering score yet.
+**Phase 3 is live.** A signed-in diner can search, build a cart, preview a
+purchase, place a simulated order, track it and cancel before preparation.
+The [commerce REST API](#commerce-api) uses the same FastAPI service and
+private PostgreSQL as accounts and the v1 catalogue. The only MCP tool
+remains `ping`. The eight commerce tools, agent, UI and full evaluation are
+later work. There is no home page yet.
 
-See the [architecture](ARCHITECTURE.md), [Phase 2 walkthrough and test evidence](docs/PHASE_2.md)
-and [historical Phase 1 checks](docs/PHASE_1.md). Phase 1 shared credentials
-have been retired.
+Read the [Phase 3 walkthrough and test evidence](docs/PHASE_3.md),
+[architecture](ARCHITECTURE.md), [Phase 2 identity guide](docs/PHASE_2.md)
+and [historical Phase 1 checks](docs/PHASE_1.md). The shared Phase 1
+credentials have been retired.
 
 ## Try the deployed evaluator contract
 
@@ -101,6 +103,88 @@ A saved address looks like the following fictional example.
 {"label":"Home","address_text":"Example building","city":"Pune","latitude":18.52,"longitude":73.8}
 ```
 
+## Commerce API
+
+Use the web session from [Registered users](#registered-users). Send the exact
+Origin and CSRF header on every POST. Read `status` in the response, including
+when the HTTP request succeeded. For example, `budget_exceeded` leaves the
+cart unchanged. Missing credentials return HTTP 401, bad browser protection
+403, and malformed input 400 or 422. No real payment or dispatch takes place.
+
+| Route | Accepted input and behaviour |
+| --- | --- |
+| `POST /api/restaurants/search` | JSON filters, quantity and constraints. Returns restaurants with qualifying dish variants and proposed basket totals and ETAs. |
+| `GET /api/restaurants/{restaurant_id}/menu` | Optional `query`, `quantity`, `switch` and `eligible_only` query parameters. Set `eligible_only=false` to inspect other dishes with blocking issues. Closed restaurants are marked unavailable. |
+| `GET /api/cart` | Returns the active basket, version, destination summary, limits and issues. An empty basket is valid. |
+| `POST /api/cart/items` | Send `dish_id` and optionally `quantity`, `operation`, `expected_version` and purchase constraints. `add` increments by one by default. `set` requires a quantity. `remove` deletes a line by ID. `replace` also requires `replace_dish_id` for the old line. |
+| `POST /api/orders/preview` | Send `{}` for the current cart, or pass constraints and the expected version. A valid receipt has an expiring `confirmation_id`. A new preview supersedes the previous one. |
+| `POST /api/orders/place` | Send only the approved `confirmation_id` on the first call. Follow the approval sequence below. |
+| `GET /api/orders/{order_id}` | Read the owner's receipt, estimated duration, simulated status and cancellation cutoff. |
+| `POST /api/orders/{order_id}/cancel` | Cancel a placed or accepted order. The server checks the stage again under a lock. |
+
+### Constraints and client handoff
+
+Search filters include `query`, `cuisine`, `min_rating` for restaurants,
+`min_dish_rating`, `min_spice`, `max_spice` and `max_price` per portion.
+Search and menus do not change the cart. Use `replace_dish_id` in search to
+subtract a line before comparing prices. Use `switch=true` to explore a
+different whole basket. Review it with the diner before using the `switch`
+cart operation and the current `expected_version`. Switching replaces all
+lines. A failed edit preserves the current contents.
+
+**External MCP clients in Phase 4 must forward binding constraints when
+selecting a dish.** The following is a Phase 3 REST example. The same binding
+fields must accompany the future cart tool call. A prior search alone cannot
+bind a purchase. Never pass a user ID, destination override or computed price.
+
+```json
+{
+  "dish_id": "D2114",
+  "quantity": 1,
+  "diet": "veg",
+  "exclude_allergens": ["peanut"],
+  "max_total": 300,
+  "strict_total": true,
+  "max_eta_minutes": 30
+}
+```
+
+`max_total` is inclusive by default. Set `strict_total=true` for “under”.
+Inputs use JSON numbers in INR. Output amounts use exact two-decimal INR
+strings. ETA is in minutes. Quantity is 1–99 per dish by default. The
+illustration assumes Bengaluru at 12.9750, 77.5580. Different destinations
+change ETA. Ingredient checks rely on the supplied labels and cannot guarantee
+kitchen cross-contact safety.
+
+Omitted constraints persist across edits and previews. To relax a limit
+after explicit consent, send `revise_limits=true`, the current `expected_version`
+and the revised field values on an edit or preview. Explicitly set
+`strict_total=false` to change “under” to “up to”. An approved one-order
+budget never changes the profile. A profile version change ends that override.
+Saved dietary and allergy protections always apply. A suggested alternative
+is a proposal only. A switch needs its own approval and a new receipt.
+
+### Checkout and simulation
+
+1. Show the exact receipt and obtain clear approval. The default preview
+   lifetime is 300 seconds. Stop and request a new preview on a stale or
+   expired result.
+2. Send `{"confirmation_id":"<id>"}`. At or below ₹2,000 a valid call
+   returns `order_placed`. Above ₹2,000 the first normal call returns
+   `requires_high_value_approval` with the amount and no order.
+3. Show that amount again. Only after a separate affirmative decision send
+   `{"confirmation_id":"<same id>","high_value_approved":true}`.
+   A premature flag fails. An ordinary retry repeats the challenge.
+   A duplicate successful placement returns the original order ID.
+4. Track the order by ID. The simulation uses elapsed seconds from placement.
+   PLACED starts at 0, ACCEPTED at 15, PREPARING at 45, OUT_FOR_DELIVERY
+   at 90 and DELIVERED at 150. Cancellation is permitted strictly before
+   PREPARING. These accelerated timings are separate from food delivery ETA.
+
+For a repeatable browser-session walkthrough against disposable PostgreSQL,
+run `python -m pytest -q tests/test_commerce_api.py tests/test_checkout.py`
+after local setup. See [Phase 3 evidence and limitations](docs/PHASE_3.md).
+
 ## Local setup and checks
 
 Use Python 3.11 and a **disposable PostgreSQL 18 database named `twiggy_test`**
@@ -151,8 +235,8 @@ Stop Uvicorn with Ctrl+C. Clear sensitive variables with
 Pushes and pull requests exercise migrations, PostgreSQL tests and the Docker
 container. The manual `gh workflow run ci.yml --ref main` check tests public
 readiness and missing-bearer rejection from GitHub without credentials.
-See [deployment and recovery](docs/PHASE_2.md#deployment-and-recovery) for
-the dashboard steps.
+See [Phase 3 release and recovery](docs/PHASE_3.md#release-and-recovery) for
+the dashboard migration and release sequence.
 
 ## AI usage log
 
@@ -178,3 +262,7 @@ the dashboard steps.
 | 22 Dec 2026 | Codex | Ran PostgreSQL, SDK and Docker checks, measured memory and latency, and tested a local database outage. Corrected the disposable database restart settings and checked recovery. |
 | 22 Dec 2026 | Codex | Used Inspector with two evaluator users and a registered user. Verified revoked credentials, live ownership counts, restart and the gap in test traffic. Removed the old shared bearer settings. |
 | 22 Dec 2026 | Codex | Added concurrent ownership and failure tests, ran 84 tests locally and on GitHub, executed the public README commands, updated the architecture and wrote the Phase 2 walkthrough. |
+| 22 Dec 2026 | Codex | Implemented five additive commerce tables, same-dish search, ETA, field allowlists, saved constraints and versioned cart updates. Checked the eight malicious descriptions and all 15 targeted scenarios. |
+| 22 Dec 2026 | Codex | Implemented expiring approvals, transactional placement, receipts, cancellation, simulation and session-based REST routes. Fixed strict-limit carryover tests and cross-cart version reuse. |
+| 22 Dec 2026 | Codex | Ran disposable PostgreSQL tests including races, rollback and paise boundaries. Added a constrained Docker restart test and verified 140 tests locally and in Actions. |
+| 22 Dec 2026 | Codex | Applied the additive migration in the Northflank dashboard, checked existing row counts, verified live REST and Inspector flows, measured performance and prepared the Phase 3 walkthrough. |
