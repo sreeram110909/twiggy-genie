@@ -90,6 +90,39 @@ jobs:
             -H 'Accept: application/json, text/event-stream' -H 'Content-Type: application/json' \
             -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"ping","arguments":{}}}' \
             | jq -e '.result.structuredContent == {"message":"pong"}'
+          python - <<'PYTHON'
+          import os, secrets, subprocess, time
+          import httpx
+
+          origin = os.environ["PUBLIC_ORIGIN"]
+          with httpx.Client(base_url=origin, headers={"Origin":origin,"X-Twiggy-CSRF":"1"}, timeout=20) as client:
+              credentials = dict(username=secrets.token_hex(10), password=secrets.token_urlsafe())
+              address = dict(city="Bengaluru", latitude=12.975, longitude=77.558,
+                             label="Test", address_text="Synthetic address")
+              profile = dict(**credentials, address=address, budget=500, diet="veg", allergens=[])
+              assert client.post("/api/auth/signup", json=profile).status_code == 201
+              assert client.post("/api/auth/login", json=credentials).status_code == 204
+              assert client.post("/api/cart/items", json={"dish_id":"D0001"}).json()["status"] == "ok"
+              key = client.post("/api/orders/preview", json={}).json()["confirmation_id"]
+              def place():
+                  return client.post("/api/orders/place", json={"confirmation_id":key}).json()
+              result = place()
+              assert result["status"] == "order_placed"
+              subprocess.run(["docker","restart","twiggy"], check=True)
+              for _ in range(45):
+                  try:
+                      if client.get("/health").status_code == 200:
+                          break
+                  except httpx.TransportError:
+                      pass
+                  time.sleep(1)
+              else:
+                  raise RuntimeError("Readiness did not recover")
+              assert place() == result
+              order = client.get("/api/orders/" + result["order_id"]).json()
+              assert order["items"][0]["dish_id"] == "D0001" and order["total"] == "343.00"
+              print("Restart preserved owner, order and idempotent placement")
+          PYTHON
           docker stats --no-stream --format '{{.MemUsage}}' twiggy
           docker stop twiggy
           docker logs twiggy 2>&1 | grep 'Application shutdown complete'
