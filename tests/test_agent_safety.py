@@ -46,6 +46,32 @@ async def test_concurrent(chat, app, db):
     assert (await chat.http.post("/api/chat", json=event)).status_code == 409
 
 
+async def test_turn_deadline_during_search_releases_claim_and_credential(chat, app, db):
+    async def stalled_model(*args):
+        await asyncio.Event().wait()
+
+    app.state.providers.interpret = stalled_model
+    app.state.turn_timeout = 2
+    user = await owner(app, chat)
+    event = dict(event_id=str(uuid4()), expected_revision=0, message="show me a spicy dosa")
+    response = await chat.http.post("/api/chat", json=event)
+    assert "event: progress" in response.text and "event: recoverable_error" in response.text
+    assert "event: tool_started" not in response.text
+    with db.connect() as c:
+        assert not c.scalar(
+            select(AuthToken.id).where(AuthToken.user_id == user, AuthToken.scope == "mcp")
+        )
+    restored = (await chat.http.get("/api/chat")).json()
+    view = restored["conversation"]
+    assert view["state"] == "IDLE" and view["revision"] == 1
+    assert not view["processing"] and not view["recovery_required"] and not view["preview"]
+    assert not restored["cart"]["items"] and restored["order"] is None
+    assert (await chat.http.post("/api/chat", json=event)).status_code == 409
+    chat.rev = view["revision"]
+    await chat.send("cart")
+    assert chat.tools() == ["view_cart"]
+
+
 async def test_lost_placement(chat, monkeypatch, app, db):
     from mcp import ClientSession
 
