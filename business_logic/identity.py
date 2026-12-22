@@ -3,6 +3,7 @@
 import hashlib
 import re
 import secrets
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID
@@ -10,7 +11,7 @@ from uuid import UUID
 import anyio
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from sqlalchemy import func, select, update
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 
 from persistence.database import setting
@@ -97,6 +98,51 @@ class Identity:
         db.add(record)
         await db.flush()
         return raw, record.id
+
+    async def web_active(self, who):
+        async with self.sessions() as db:
+            return await db.scalar(self.web_expiry(who)) is not None
+
+    @staticmethod
+    def web_expiry(who):
+        return select(AuthToken.expires_at).where(
+            AuthToken.id == who.token_id,
+            AuthToken.user_id == who.user_id,
+            AuthToken.scope == "web",
+            AuthToken.revoked_at.is_(None),
+            AuthToken.expires_at > func.clock_timestamp(),
+        )
+
+    @asynccontextmanager
+    async def genie_credential(self, who):
+        # Only a validated web session can delegate to the embedded client.
+        async with self.sessions.begin() as db:
+            expiry = await db.scalar(self.web_expiry(who).with_for_update())
+            if expiry is None:
+                raise PermissionError("Session ended")
+            raw, key = await self.issue(db, who.user_id, "mcp")
+            await db.execute(
+                update(AuthToken)
+                .where(AuthToken.id == key)
+                .values(
+                    expires_at=func.least(
+                        expiry, AuthToken.expires_at, func.clock_timestamp() + timedelta(seconds=60)
+                    )
+                )
+            )
+        try:
+            yield raw
+        finally:
+            # This exact ephemeral ID cannot match a customer's personal credential.
+            with anyio.move_on_after(5, shield=True):
+                async with self.sessions.begin() as db:
+                    await db.execute(
+                        delete(AuthToken).where(
+                            AuthToken.id == key,
+                            AuthToken.user_id == who.user_id,
+                            AuthToken.scope == "mcp",
+                        )
+                    )
 
     async def provision(self, city, preferences):
         async with self.sessions.begin() as db:
