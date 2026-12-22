@@ -1,6 +1,7 @@
 """Passwords are slow to guess. Session and MCP credentials are random and revocable."""
 
 import hashlib
+import os
 import re
 import secrets
 from contextlib import asynccontextmanager
@@ -22,6 +23,7 @@ from persistence.models import Address, AuthToken, Restaurant, User
 class Principal:
     user_id: UUID
     token_id: UUID
+    demo: bool = False
 
 
 def digest(raw: str) -> str:
@@ -175,10 +177,16 @@ class Identity:
     async def resolve(self, raw: str, scope: str) -> Principal | None:
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", raw):
             return None
+        query = select(AuthToken.user_id, AuthToken.id)
+        demo = os.getenv("GENIE_DEMO_USERNAME", "").strip().lower()
+        if scope == "web" and demo:
+            query = query.join(User, User.id == AuthToken.user_id).add_columns(
+                (User.login_identifier == demo) & (User.account_type == "registered")
+            )
         async with self.sessions() as db:
             row = (
                 await db.execute(
-                    select(AuthToken.user_id, AuthToken.id).where(
+                    query.where(
                         AuthToken.token_digest == digest(raw),
                         AuthToken.scope == scope,
                         AuthToken.revoked_at.is_(None),

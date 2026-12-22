@@ -105,3 +105,21 @@ async def test_two_owners_cannot_share_a_decision(chat, app):
         assert await app.state.identity.resolve(personal, "mcp")
         assert (await other_chat.send("yes"))["state"] == "ORDER_PLACED"
         assert (await chat.http.get("/api/chat")).json()["order"] is None
+
+
+@pytest.mark.parametrize("allowed", [None, "different-user"])
+async def test_inference_fails_closed_only_for_model_calls(app, chat, monkeypatch, allowed):
+    if allowed is None:
+        monkeypatch.delenv("GENIE_DEMO_USERNAME")
+    else:
+        monkeypatch.setenv("GENIE_DEMO_USERNAME", allowed)
+
+    async def forbidden(*args):
+        raise AssertionError("Non-demo user must never hit either provider")
+
+    app.state.providers.interpret = forbidden
+    result = await chat.send("find me a spicy lunch under 350")
+    assert "synthetic demo" in result["messages"][-1]["text"]
+    assert not chat.tools() and not chat.events[-1]["usage"]
+    result = await chat.send("add D2114")
+    assert result["preview"]["cart"]["total"] == "272.00"

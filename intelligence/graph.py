@@ -87,6 +87,9 @@ async def understand(state: Flow):
         t.m.receipt = t.m.decision = None
         await t.persist(t.thread, False)
     if not t.intent and not t.problem:
+        if t.provider is None:
+            t.problem = "Live interpretation is limited to the synthetic demo. Try ‘cart’, ‘menu R007’ or ‘add D0001’."
+            return state
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
         try:
             t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)

@@ -209,4 +209,5 @@ async def chat(http, app, monkeypatch):
     )
     assert (await http.post("/api/auth/signup", json=signup)).status_code == 201
     assert (await http.post("/api/auth/login", json=login)).status_code == 204
+    monkeypatch.setenv("GENIE_DEMO_USERNAME", login["username"])
     return Chat(http)

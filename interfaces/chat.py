@@ -110,7 +110,7 @@ async def chat(event: ChatEvent, request: Request, who: Principal = Depends(sess
         yield frame(dict(type="turn_started", revision=thread.revision))
         try:
             async with asyncio.timeout(app.state.turn_timeout), delegated(app, who) as call:
-                turn = Turn(thread, event, app.state.providers, call, persist)
+                turn = Turn(thread, event, app.state.providers if who.demo else None, call, persist)
                 async for update in app.state.workflow.astream(
                     {"turn": turn},
                     config={"recursion_limit": 20},
