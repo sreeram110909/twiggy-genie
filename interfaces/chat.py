@@ -30,7 +30,12 @@ def configure(app):
         return
     if any(
         os.getenv(name, "").lower() in ("1", "true")
-        for name in ("LANGCHAIN_TRACING_V2", "LANGSMITH_TRACING")
+        for name in (
+            "LANGCHAIN_TRACING",
+            "LANGCHAIN_TRACING_V2",
+            "LANGSMITH_TRACING",
+            "LANGSMITH_TRACING_V2",
+        )
     ):
         raise RuntimeError("Turn off prompt tracing")
     from intelligence.graph import workflow

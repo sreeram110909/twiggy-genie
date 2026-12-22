@@ -37,7 +37,7 @@ def failure(exc):
 class Providers:
     def __init__(self):
         self.names = {
-            "gemini": os.getenv("GEMINI_MODEL", "gemini-3.8-flash"),
+            "gemini": os.getenv("GEMINI_MODEL", "gemini-3.6-flash"),
             "groq": os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
         }
         self.clients = {}
@@ -57,7 +57,7 @@ class Providers:
                 max_retries=1 if google else 0,
                 max_tokens=1024,
                 **(
-                    {"thinking_level": "low", "vertexai": False}
+                    {"thinking_level": "minimal", "vertexai": False}
                     if google
                     else {"reasoning_effort": "low"}
                 ),
@@ -86,6 +86,7 @@ class Providers:
                 metrics.append(stat)
                 try:
                     google = provider == "gemini"
+                    client = await asyncio.to_thread(self.client, provider)
                     async with asyncio.timeout(
                         int(
                             os.getenv(
@@ -96,7 +97,7 @@ class Providers:
                             )
                         )
                     ):
-                        reply = await self.client(provider).ainvoke(
+                        reply = await client.ainvoke(
                             prompt, **({"use_interactions_api": False} if google else {})
                         )
                     usage = reply["raw"].usage_metadata or {}
