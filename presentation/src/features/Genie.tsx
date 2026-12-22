@@ -1,3 +1,4 @@
+import { Tracking } from "./Orders";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { ArrowUp, CheckCircle2, Clock, TriangleAlert } from "lucide-react";
@@ -410,6 +411,9 @@ export function Chat({ g }: { g: Genie }) {
             ))}
           </div>
         )}
+      {!g.pending && t.order_id && t.state === "ORDER_PLACED" && (
+        <Tracking key={t.order_id} id={t.order_id} g={g} compact />
+      )}
       <div ref={end} />
     </div>
   );

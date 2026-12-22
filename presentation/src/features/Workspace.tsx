@@ -1,3 +1,5 @@
+import { Account, ProfilePage, Connections } from "./Account";
+import { Orders, OrderPage } from "./Orders";
 import { Link, NavLink, useLocation, Routes, Route } from "react-router";
 import { useEffect, useRef } from "react";
 import {
@@ -40,7 +42,11 @@ export function Workspace({ session }: { session: AccessState }) {
   const count = cart.items.reduce((a, i) => a + i.quantity, 0);
   const demo = session.account_kind === "demo";
   const info = session.inference_status;
-  const aside = <Basket g={g} close={() => sheet.current?.close()} />;
+  const aside = pathname.startsWith("/profile") ? (
+    <Account g={g} />
+  ) : (
+    <Basket g={g} close={() => sheet.current?.close()} />
+  );
   return (
     <div className="page workspace">
       <a className="skip" href="#content">
@@ -92,6 +98,13 @@ export function Workspace({ session }: { session: AccessState }) {
         <main id="content">
           <div className="scroll" ref={scroll}>
             <Routes>
+              <Route path="/profile" element={<ProfilePage g={g} />} />
+              <Route
+                path="/profile/connections"
+                element={<Connections g={g} />}
+              />
+              <Route path="/orders" element={<Orders />} />
+              <Route path="/orders/:orderId" element={<OrderPage g={g} />} />
               <Route path="/genie" element={<Chat g={g} />} />
               {[
                 "/explore",

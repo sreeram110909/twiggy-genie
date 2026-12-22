@@ -151,3 +151,52 @@ async def track(order_id: UUID, request: Request, who: Owner) -> OrderResult:
 async def cancel(order_id: UUID, request: Request, who: Owner) -> OrderResult:
     async with request.app.state.identity.sessions.begin() as db:
         return await orders.inspect_order(db, who.user_id, order_id=order_id, cancel=True)
+
+
+@router.get("/orders")
+async def history(request: Request, who: Owner, offset: int = Query(0, ge=0, le=1000000)):
+    async with request.app.state.identity.sessions() as db:
+        return await orders.history(db, who.user_id, offset, 12)
+
+
+@router.get("/orders/{order_id}/events")
+async def events(order_id: UUID, request: Request, who: Owner):
+    import asyncio
+    import json
+
+    from fastapi.responses import StreamingResponse
+
+    state = request.app.state
+    state.limits.check("tracking", who.user_id)
+    identity = state.identity
+
+    async def read():
+        async with identity.sessions() as db:
+            return await orders.progress(db, identity, who, order_id)
+
+    initial = await read()
+    if not initial:
+        raise HTTPException(404, "Order unavailable")
+
+    async def stream():
+        previous = None
+        current = initial
+        for step in range(100):
+            if not current:
+                return
+            if previous != current:
+                data = json.dumps(dict(type="order_changed", order=dict(
+                    order_id=str(order_id), order_status=current,
+                    can_cancel=current in ("PLACED", "ACCEPTED")
+                )))
+                yield f"event: order_changed\ndata: {data}\n\n"
+                previous = current
+            elif step % 5 == 0:
+                yield ": active\n\n"
+            if current in ("CANCELLED", "DELIVERED"):
+                return
+            await asyncio.sleep(3)
+            current = await read()
+
+    return StreamingResponse(stream(), media_type="text/event-stream",
+                             headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})

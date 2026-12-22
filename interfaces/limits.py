@@ -21,6 +21,7 @@ class Limits:
             "demo": setting("GENIE_DEMOS_PER_MINUTE", 3),
             "chat_user": setting("GENIE_USER_CHAT_PER_MINUTE", 20),
             "chat": setting("GENIE_CHAT_PER_MINUTE", 30),
+            "tracking": setting("TRACKING_PER_MINUTE", 12),
             "login": setting("LOGIN_PER_MINUTE", 60),
             "account": setting("ACCOUNT_LOGIN_PER_MINUTE", 8),
             "signup": setting("SIGNUP_PER_MINUTE", 20),

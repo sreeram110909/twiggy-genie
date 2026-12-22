@@ -62,7 +62,7 @@ export function useGenie(session: AccessState) {
   const snapshot = useQuery({
     queryKey: ["snapshot"],
     queryFn: ({ signal }) => api<Snapshot>("/chat", undefined, "GET", signal),
-    enabled: session.chat_available && !pending,
+    enabled: session.chat_available,
     refetchInterval: (q) =>
       !pending && q.state.data?.conversation.processing ? 3500 : false,
   });
@@ -129,6 +129,7 @@ export function useGenie(session: AccessState) {
           );
         if (event.type === "turn_completed") {
           completed = true;
+          setPending("");
           const c = event.conversation;
           remember((old) =>
             new Map([...old].slice(-3)).set(c.revision, {

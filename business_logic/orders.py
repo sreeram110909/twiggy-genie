@@ -69,3 +69,41 @@ async def inspect_order(db, owner, *, order_id, cancel=False):
         currency="INR",
         message="Cancellation is allowed before preparation begins.",
     )
+
+
+async def history(db, owner, offset, size):
+    from persistence.models import Restaurant
+
+    instant = await now(db)
+    rows = (await db.execute(
+        select(Order, Restaurant.name)
+        .join(Restaurant, Restaurant.id == Order.restaurant_id)
+        .where(Order.user_id == owner)
+        .order_by(Order.placed_at.desc(), Order.id.desc())
+        .offset(offset).limit(size + 1)
+    )).all()
+    items = {order.id: [] for order, _ in rows[:size]}
+    if items:
+        for key, item in await db.execute(
+            select(OrderItem.order_id, OrderItem.item_snapshot)
+            .where(OrderItem.order_id.in_(items)).order_by(OrderItem.dish_id)
+        ):
+            items[key].append(item)
+    return dict(
+        orders=[dict(order_id=o.id, restaurant=name, restaurant_id=o.restaurant_id,
+                     placed_at=o.placed_at, order_status=stage_at(o, instant),
+                     city=o.delivery_snapshot["city"], items=items[o.id],
+                     total=rupees(o.total_paise)) for o, name in rows[:size]],
+        more=len(rows) > size,
+    )
+
+
+async def progress(db, identity, who, key):
+    # One short read rechecks both session and ownership. Never sleep with a connection.
+    row = (await db.execute(
+        select(Order, func.clock_timestamp()).where(
+            Order.id == key, Order.user_id == who.user_id, identity.web_expiry(who).exists()
+        )
+    )).one_or_none()
+    if row:
+        return stage_at(*row)

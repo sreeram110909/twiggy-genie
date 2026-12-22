@@ -651,3 +651,52 @@ summary svg {
     gap: 16px;
   }
 }
+.tracking h2 svg {
+  display: inline-block;
+  vertical-align: baseline;
+  margin-right: 6px;
+}
+.tracking li {
+  position: relative;
+  padding: 6px 0 6px 34px;
+  font-weight: 550;
+  color: var(--secondary);
+}
+.tracking li:before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 12px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #c7cfda;
+}
+.tracking li.done:before {
+  background: #1d8050;
+}
+.tracking li[aria-current="step"] {
+  font-weight: 750;
+  color: var(--navy);
+}
+.tracking li[aria-current="step"]:before {
+  background: white;
+  outline: 3px solid var(--orange);
+}
+.danger {
+  color: #b4232d;
+  border: 1px solid #b4232d;
+}
+.card code,
+.tracking small,
+.side h3 {
+  overflow-wrap: anywhere;
+}
+.small-account {
+  display: none;
+}
+@media (max-width: 940px) {
+  .small-account {
+    display: block;
+  }
+}

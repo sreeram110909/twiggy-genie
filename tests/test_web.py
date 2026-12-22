@@ -42,3 +42,45 @@ async def test_preview_replaced_from_another_client(chat):
     snapshot = (await chat.http.get("/api/chat")).json()
     assert snapshot["receipt_status"] == "stale"
     assert snapshot["conversation"]["preview"] is None
+
+
+async def test_order_history_and_push(chat, app, db):
+    from sqlalchemy import update
+    from persistence.models import Order
+
+    await chat.send("add D2114")
+    result = await chat.send("yes")
+    key = result["order_id"]
+    with db.begin() as conn:
+        conn.execute(update(Order).where(Order.id == key).values(status="DELIVERED"))
+    page = (await chat.http.get("/api/orders")).json()
+    assert len(page["orders"]) == 1 and not page["more"]
+    assert page["orders"][0]["order_id"] == key
+    stream = await chat.http.get(f"/api/orders/{key}/events")
+    assert stream.headers["content-type"].startswith("text/event-stream")
+    assert "DELIVERED" in stream.text and "event: order_changed" in stream.text
+    assert (await chat.http.get(f"/api/orders/{uuid4()}/events")).status_code == 404
+    assert app.state.engine.pool.checkedout() == 0
+
+
+async def test_lost_order_resolves_by_exact_confirmation(chat, monkeypatch):
+    from mcp import ClientSession
+    original = ClientSession.call_tool
+    sent = []
+
+    async def interrupt(self, name, *args, **kwargs):
+        result = await original(self, name, *args, **kwargs)
+        if name == "place_order":
+            sent.append(result.structuredContent["order_id"])
+            raise TimeoutError
+        return result
+
+    monkeypatch.setattr(ClientSession, "call_tool", interrupt)
+    await chat.send("add D2114")
+    body = dict(event_id=str(uuid4()), expected_revision=chat.rev, message="yes")
+    assert "recoverable_error" in (await chat.http.post("/api/chat", json=body)).text
+    current = (await chat.http.get("/api/chat")).json()
+    assert current["matched_order_id"] == current["order"]["order_id"] == sent[0]
+    chat.rev = current["conversation"]["revision"]
+    assert (await chat.send("track"))["state"] == "ORDER_PLACED"
+    assert chat.tools() == ["track_order"] and len(sent) == 1
