@@ -10,6 +10,7 @@ COPY alembic.ini ./
 COPY persistence/ ./persistence/
 COPY business_logic/*.py ./business_logic/
 COPY interfaces/*.py ./interfaces/
+COPY intelligence/*.py ./intelligence/
 
 USER 10001:10001
 CMD ["sh", "-c", "exec python -m uvicorn interfaces.main:create_app --factory --host 0.0.0.0 --port \"${PORT:-8000}\" --no-access-log"]

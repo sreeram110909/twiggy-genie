@@ -1,0 +1,131 @@
+"""Authenticated POST SSE stream. A GET only reloads verified state."""
+
+import asyncio
+import json
+import logging
+import os
+from uuid import uuid4
+
+import anyio
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import StreamingResponse
+
+from business_logic.identity import Principal
+from intelligence.mcp_client import delegated
+from intelligence.responses import public
+from intelligence.schemas import Thread
+from persistence import conversations
+from persistence.database import setting
+
+from .auth import browser, session
+from .chat_schemas import ChatEvent
+from .limits import JsonRoute
+
+log = logging.getLogger("uvicorn.error")
+router = APIRouter(prefix="/api", route_class=JsonRoute, dependencies=[Depends(browser)])
+
+
+def configure(app):
+    if os.getenv("GENIE_ENABLED") != "1":
+        return
+    if any(
+        os.getenv(name, "").lower() in ("1", "true")
+        for name in ("LANGCHAIN_TRACING_V2", "LANGSMITH_TRACING")
+    ):
+        raise RuntimeError("Turn off prompt tracing")
+    from intelligence.graph import workflow
+    from intelligence.providers import Providers
+
+    app.state.workflow = workflow()
+    app.state.providers = Providers()
+    app.state.turn_timeout = setting("GENIE_TURN_TIMEOUT_SECONDS", 30, 50)
+    app.include_router(router)
+
+
+def frame(event):
+    return (
+        "event: "
+        + event["type"]
+        + "\ndata: "
+        + json.dumps(event, ensure_ascii=False, separators=(",", ":"))
+        + "\n\n"
+    )
+
+
+@router.get("/chat")
+async def resume(request: Request, who: Principal = Depends(session)):
+    app = request.app
+    thread = Thread.model_validate(
+        await conversations.read(app.state.identity.sessions, who.user_id)
+    )
+    try:
+        async with delegated(app, who) as call:
+            cart = (await call("view_cart", {}))["cart"]
+            order = (
+                await call("track_order", {"order_id": str(thread.memory.order_id)})
+                if thread.memory.order_id
+                else None
+            )
+    except Exception:
+        raise HTTPException(503, "Unable to refresh. No operation was repeated.") from None
+    view = public(thread)
+    if view["preview"] and cart != view["preview"]["cart"]:
+        view.update(preview=None, decision_id=None)
+    return dict(conversation=view, cart=cart, order=order)
+
+
+@router.post("/chat")
+async def chat(event: ChatEvent, request: Request, who: Principal = Depends(session)):
+    from intelligence.graph import Turn
+
+    app = request.app
+    app.state.limits.check("chat")
+    sessions = app.state.identity.sessions
+    try:
+        record = await conversations.claim(
+            sessions, who.user_id, event.event_id, event.expected_revision
+        )
+    except conversations.Conflict as exc:
+        raise HTTPException(409, str(exc)) from None
+    thread = Thread.model_validate(record)
+
+    async def persist(thread, finish):
+        await conversations.save(
+            sessions, who.user_id, event.event_id, thread.model_dump(mode="json"), finish=finish
+        )
+
+    async def stream():
+        yield frame(dict(type="turn_started", revision=thread.revision))
+        try:
+            async with asyncio.timeout(app.state.turn_timeout), delegated(app, who) as call:
+                turn = Turn(thread, event, app.state.providers, call, persist)
+                async for update in app.state.workflow.astream(
+                    {"turn": turn},
+                    config={"recursion_limit": 20},
+                    stream_mode="custom",
+                    version="v1",
+                ):
+                    yield frame(update)
+        except Exception as exc:
+            log.warning("Chat interrupted type=%s", type(exc).__name__)
+            # Never turn an interrupted purchase into a new one on reconnect.
+            with anyio.move_on_after(4, shield=True):
+                try:
+                    saved = Thread.model_validate(await conversations.read(sessions, who.user_id))
+                    if saved.memory.operation:
+                        saved.memory.decision = uuid4()
+                    await persist(saved, True)
+                except Exception:
+                    log.warning("Recovery pending")
+            yield frame(
+                dict(
+                    type="recoverable_error",
+                    message="Refresh the conversation to check what completed. No automatic purchase retry.",
+                )
+            )
+
+    return StreamingResponse(
+        stream(),
+        media_type="text/event-stream",
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"},
+    )

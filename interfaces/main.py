@@ -17,7 +17,7 @@ from business_logic.identity import Identity
 from business_logic.orders import schedule
 from persistence.database import runtime_pool, setting
 
-from . import auth, commerce, evaluation, profiles
+from . import auth, chat, commerce, evaluation, profiles
 from .limits import BodyLimit, Limits
 from .mcp_server import checked_transport, create_mcp, public_origin
 
@@ -124,6 +124,7 @@ def create_app() -> FastAPI:
             return JSONResponse({"detail": "Service unavailable"}, 503)
         return {"status": "ok"}
 
+    chat.configure(app)
     app.include_router(auth.router)
     app.include_router(commerce.router)
     app.include_router(profiles.router)

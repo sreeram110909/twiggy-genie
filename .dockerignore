@@ -12,5 +12,7 @@
 !persistence/migrations/versions/*.py
 !business_logic/
 !business_logic/*.py
+!intelligence/
+!intelligence/*.py
 **/__pycache__/
 **/*.pyc
