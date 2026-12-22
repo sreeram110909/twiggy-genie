@@ -369,3 +369,4 @@ Phase 5 adds `conversations` through revision `0003`. See the
 | 22 Dec 2026 | Codex | Verified Northflank chat, English and Hinglish fallback, a non-demo account, ₹2,058 refusal and reapproval, eight remote Inspector tools and live memory pressure. |
 | 23 Dec 2026 | Codex | Reconnected to saved state, exercised the documented client example, reproduced a spice and dish-name mismatch with a personal bearer, revoked it and tested the correction. |
 | 23 Dec 2026 | Codex | Ran 258 tests, then repeated the 69 chat checks with a single database connection. Recorded production evidence and limits in the walkthrough report. |
+| 23 Dec 2026 | Codex | Rechecked the deployed Inspector flow and saved receipt. Recorded an interrupted search, verified three matching spicy dosas on a fresh request, and added a turn deadline test. Reran 259 tests and 70 single-connection checks. |
