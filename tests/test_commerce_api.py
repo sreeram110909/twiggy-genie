@@ -135,4 +135,9 @@ async def test_budget_revision(http):
     assert (await http.get("/api/profile")).json()["budget"] == "300"
     rejected = (await http.post(PREVIEW, json={"max_total": 343, "strict_total": True})).json()
     assert rejected["minimum_reduction"] == "0.01" and "confirmation_id" not in rejected
-    assert (await http.post(PREVIEW, json={"max_total": 343})).json()["status"] == "previewed"
+    for args in ({}, {"max_total": 343}, {"max_total": 343, "strict_total": False}):
+        retry = (await http.post(PREVIEW, json=args)).json()
+        assert retry["status"] == "budget_exceeded" and "confirmation_id" not in retry
+        assert retry["cart"]["limits"]["strict_total"] and retry["version"] == 2
+    revision = dict(max_total=343, strict_total=False, expected_version=2, revise_limits=True)
+    assert (await http.post(PREVIEW, json=revision)).json()["status"] == "previewed"

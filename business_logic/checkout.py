@@ -53,9 +53,12 @@ async def preview(
     limits = limits_for(basket.user, basket.saved, requested or {}, revise_limits)
     receipt, total, limit = quote(basket, basket.quantities, limits)
     if receipt["issues"]:
-        if limits != basket.saved:
-            await invalidate(db, basket.cart)
-        return await suggest(db, basket.address, receipt, receipt["issues"][0], max_quantity)
+        # A rejected revision can tighten the current basket but cannot grant a waiver.
+        retained = limits_for(basket.user, basket.saved, requested or {})
+        await persist(db, basket, basket.quantities, retained)
+        receipt, _, _ = quote(basket, basket.quantities, retained)
+        failure = dict(receipt["issues"][0], cart=receipt, version=basket.version)
+        return await suggest(db, basket.address, receipt, failure, max_quantity)
     if limits != basket.saved:
         await persist(db, basket, basket.quantities, limits)
         receipt["version"] = basket.version

@@ -260,3 +260,43 @@ async def test_default_budget_and_strict_limit_are_distinct(diner, transact):
     assert (await transact(edit, owner, dish_id="D0001", requested={"max_total_paise": 34300}))[
         "status"
     ] == "ok"
+
+
+async def test_blocked_mixed_revision_only_tightens(diner, transact):
+    owner = await diner()
+    await transact(
+        edit,
+        owner,
+        dish_id="D0001",
+        requested=dict(
+            max_total_paise=40000,
+            strict_total=True,
+            max_eta_minutes=120,
+            exclude_allergens=["peanut"],
+        ),
+    )
+    first = await transact(preview, owner)
+    args = dict(
+        max_total_paise=50000,
+        strict_total=False,
+        max_eta_minutes=1,
+        exclude_allergens=["egg"],
+        diet="jain",
+    )
+    result = await transact(preview, owner, requested=args, revise_limits=True, expected_version=1)
+    assert "confirmation_id" not in result and result["version"] == 2
+    assert result["cart"]["items"] == first["cart"]["items"]
+    assert result["cart"]["limits"] == dict(
+        max_total="400.00",
+        strict_total=True,
+        max_eta_minutes=1,
+        exclude_allergens=["egg", "peanut"],
+        diet="jain",
+    )
+    assert (await transact(place, owner, confirmation_id=first["confirmation_id"]))[
+        "status"
+    ] == "stale_preview"
+    assert (await transact(preview, owner, expected_version=1, requested={"max_total_paise": 0}))[
+        "status"
+    ] == "stale_cart"
+    assert (await transact(preview, owner))["cart"] == result["cart"]
