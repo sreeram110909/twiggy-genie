@@ -1,0 +1,189 @@
+import { useReducer, useRef, useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router";
+import { api, request, ApiError, errorText } from "../api/client";
+import type {
+  Input,
+  Snapshot,
+  Profile,
+  Session,
+  Issue,
+} from "../api/contracts";
+import { frames, type StreamEvent } from "../api/stream";
+
+type Step = { tool: string; message: string; status?: string; ms?: number };
+type Trace = { steps: Step[]; text: string; progress?: string; issue?: Issue };
+type RecordTurn = { input: string; trace: Trace };
+function reduce(t: Trace, e: StreamEvent): Trace {
+  switch (e.type) {
+    case "turn_started":
+      return empty;
+    case "progress":
+      return { ...t, progress: e.message };
+    case "tool_started":
+      return {
+        ...t,
+        progress: e.message,
+        steps: [...t.steps, { tool: e.tool, message: e.message }],
+      };
+    case "tool_finished":
+      return {
+        ...t,
+        progress: "",
+        steps: t.steps.map((s, i) =>
+          i === t.steps.length - 1 && s.tool === e.tool
+            ? { ...s, status: e.status, ms: e.ms }
+            : s,
+        ),
+      };
+    case "message_delta":
+      return { ...t, text: t.text + e.text };
+    case "blocked":
+      return { ...t, issue: e.issue };
+    default:
+      return t;
+  }
+}
+const empty: Trace = { steps: [], text: "" };
+export type AccessState = Session & { offset: number };
+export function useGenie(session: AccessState) {
+  const client = useQueryClient(),
+    navigate = useNavigate();
+  const [live, update] = useReducer(reduce, empty),
+    [pending, setPending] = useState("");
+  const [history, remember] = useState<Map<number, RecordTurn>>(new Map());
+  const [error, report] = useState(""),
+    [draft, setDraft] = useState("");
+  const controller = useRef<AbortController | null>(null);
+  const profile = useQuery({
+    queryKey: ["profile"],
+    queryFn: ({ signal }) => api<Profile>("/profile", undefined, "GET", signal),
+  });
+  const snapshot = useQuery({
+    queryKey: ["snapshot"],
+    queryFn: ({ signal }) => api<Snapshot>("/chat", undefined, "GET", signal),
+    enabled: session.chat_available && !pending,
+    refetchInterval: (q) =>
+      !pending && q.state.data?.conversation.processing ? 3500 : false,
+  });
+  const state = snapshot.data,
+    conversation = state?.conversation;
+  const busy =
+    !!pending ||
+    !!conversation?.processing ||
+    snapshot.isFetching ||
+    !!snapshot.error;
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible" && !controller.current) {
+        void profile.refetch();
+        void snapshot.refetch();
+      }
+    };
+    const channel = new BroadcastChannel("twiggy-updates");
+    channel.onmessage = refresh;
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      channel.close();
+      controller.current?.abort();
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  async function reload() {
+    await Promise.all([
+      snapshot.refetch(),
+      profile.refetch(),
+      client.invalidateQueries({ queryKey: ["catalogue"] }),
+      client.invalidateQueries({ queryKey: ["session"] }),
+    ]);
+  }
+  async function send(input: Input, label: string) {
+    if (!state || busy || controller.current) return;
+    const abort = new AbortController();
+    controller.current = abort;
+    setPending(label);
+    report("");
+    navigate("/genie");
+    let trace = empty,
+      completed = false;
+    update({ type: "turn_started", revision: state.conversation.revision });
+    try {
+      const res = await request(
+        "/chat",
+        {
+          ...input,
+          event_id: crypto.randomUUID(),
+          expected_revision: state.conversation.revision,
+        },
+        "POST",
+        AbortSignal.any([abort.signal, AbortSignal.timeout(60000)]),
+      );
+      await frames(res, (event) => {
+        if (event.type === "recoverable_error") throw Error("Interrupted");
+        trace = reduce(trace, event);
+        update(event);
+        if (event.type === "cart_updated")
+          client.setQueryData<Snapshot>(
+            ["snapshot"],
+            (s) => s && { ...s, cart: event.cart },
+          );
+        if (event.type === "turn_completed") {
+          completed = true;
+          const c = event.conversation;
+          remember((old) =>
+            new Map([...old].slice(-3)).set(c.revision, {
+              input: label,
+              trace,
+            }),
+          );
+          client.setQueryData<Snapshot>(
+            ["snapshot"],
+            (s) =>
+              s && {
+                ...s,
+                conversation: c,
+                receipt_status: undefined,
+                matched_order_id: undefined,
+              },
+          );
+        }
+      });
+      if (!completed) throw Error("Incomplete stream");
+    } catch (e) {
+      if (!abort.signal.aborted)
+        report(
+          e instanceof ApiError
+            ? e.status === 409
+              ? "Another action changed this conversation. Review the refreshed basket."
+              : errorText(e)
+            : "Connection interrupted. Check the refreshed basket and orders before continuing. Nothing was retried.",
+        );
+    } finally {
+      if (!abort.signal.aborted) {
+        await reload();
+        const channel = new BroadcastChannel("twiggy-updates");
+        channel.postMessage("refresh");
+        channel.close();
+        setPending("");
+      }
+      controller.current = null;
+    }
+  }
+  return {
+    session,
+    profile: profile.data!,
+    snapshot: state!,
+    loading: profile.isPending || snapshot.isPending,
+    failed: !!profile.error || !!snapshot.error,
+    send,
+    busy,
+    pending,
+    live,
+    history,
+    draft,
+    setDraft,
+    error,
+    reload,
+  };
+}
+export type Genie = ReturnType<typeof useGenie>;

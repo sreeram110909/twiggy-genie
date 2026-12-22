@@ -1,3 +1,5 @@
+import "./styles/global.css";
+import { Workspace } from "./features/Workspace";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, useLocation } from "react-router";
 import {
@@ -9,7 +11,6 @@ import { useEffect } from "react";
 import { Access } from "./features/Access";
 import { api, ApiError, bindSession } from "./api/client";
 import type { Session } from "./api/contracts";
-import "./styles/global.css";
 
 const cache = new QueryClient({
   defaultOptions: {
@@ -79,7 +80,7 @@ function App() {
   return access ? (
     <Navigate to="/genie" replace />
   ) : (
-    <div className="center">Signed in</div>
+    <Workspace key={session.data.session_marker} session={session.data} />
   );
 }
 createRoot(document.getElementById("root")!).render(
