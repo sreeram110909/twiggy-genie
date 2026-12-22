@@ -91,18 +91,33 @@ async def resume(request: Request, who: Principal = Depends(session)):
 
 @router.post("/chat")
 async def chat(event: ChatEvent, request: Request, who: Principal = Depends(session)):
-    from intelligence.graph import Turn
-
     app = request.app
     app.state.limits.check("chat")
     app.state.limits.check("chat_user", who.user_id)
-    sessions = app.state.identity.sessions
-    try:
-        record = await conversations.claim(
-            sessions, who.user_id, event.event_id, event.expected_revision
+    provider = None
+    if who.demo and (not who.guest or os.getenv("GENIE_TRY_ENABLED", "1") == "1"):
+        provider = app.state.providers.for_event(
+            Budget(app.state.identity.sessions, who.user_id, who.token_id, event.event_id)
         )
+    try:
+        stream = await prepare_turn(app, who, event, delegated(app, who), provider)
     except conversations.Conflict as exc:
         raise HTTPException(409, str(exc)) from None
+    return StreamingResponse(
+        stream,
+        media_type="text/event-stream",
+        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"},
+    )
+
+
+async def prepare_turn(app, who, event, connection, provider):
+    """Claim before streaming so stale requests still get HTTP 409."""
+    from intelligence.graph import Turn
+
+    sessions = app.state.identity.sessions
+    record = await conversations.claim(
+        sessions, who.user_id, event.event_id, event.expected_revision
+    )
     thread = Thread.model_validate(record)
 
     async def persist(thread, finish):
@@ -113,12 +128,7 @@ async def chat(event: ChatEvent, request: Request, who: Principal = Depends(sess
     async def stream():
         yield frame(dict(type="turn_started", revision=thread.revision))
         try:
-            async with asyncio.timeout(app.state.turn_timeout), delegated(app, who) as call:
-                provider = None
-                if who.demo and (not who.guest or os.getenv("GENIE_TRY_ENABLED", "1") == "1"):
-                    provider = app.state.providers.for_event(
-                        Budget(sessions, who.user_id, who.token_id, event.event_id)
-                    )
+            async with asyncio.timeout(app.state.turn_timeout), connection as call:
                 turn = Turn(thread, event, provider, call, persist)
                 async for update in app.state.workflow.astream(
                     {"turn": turn},
@@ -145,8 +155,4 @@ async def chat(event: ChatEvent, request: Request, who: Principal = Depends(sess
                 )
             )
 
-    return StreamingResponse(
-        stream(),
-        media_type="text/event-stream",
-        headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"},
-    )
+    return stream()

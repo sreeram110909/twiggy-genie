@@ -65,6 +65,7 @@ async def test_unsafe_or_down(bad):
 
 async def test_grouped_contacts_are_not_sent():
     from intelligence.prompts import sanitized
-    clean=sanitized("find dosa for 111-222-3333 at test@paneer.in https://private.invalid/456")
+
+    clean = sanitized("find dosa for 111-222-3333 at test@paneer.in https://private.invalid/456")
     assert "dosa" in clean
-    assert not any(value in clean for value in ("111","222","3333","paneer","456"))
+    assert not any(value in clean for value in ("111", "222", "3333", "paneer", "456"))

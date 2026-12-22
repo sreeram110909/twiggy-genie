@@ -225,3 +225,35 @@ async def test_atomic_reservations_and_replay(guest, db, app, monkeypatch):
     assert len(rows(db, guest)) == 1
     await app.state.identity.revoke(guest.user_id, guest.token_id, "web")
     assert await new().reserve("groq") == "session"
+
+
+async def test_private_runner_reuses_workflow_and_never_grants_public_chat(demo, app, monkeypatch):
+    from evaluation.genie import scenario
+    from interfaces.chat_schemas import ChatEvent
+    from intelligence.resolver import simple
+    from persistence.conversations import Conflict
+
+    profile = dict(city="Bengaluru", diet="veg", allergens=[], budget=500)
+    token = (await demo.post("/api/eval/token", json=profile)).json()["token"]
+    assert (
+        await demo.get("/api/chat", headers={"Authorization": "Bearer " + token})
+    ).status_code == 401
+    assert (await demo.post("/api/eval/token", json={**profile, "live": True})).status_code == 422
+
+    async def model(text, state, metrics):
+        return simple("add", preference="spicy")
+
+    monkeypatch.setattr(app.state.providers, "interpret", model)
+    run = await scenario(app, profile, live=True)
+    event = ChatEvent(
+        event_id=uuid4(), expected_revision=0, message="order something spicy under 300"
+    )
+    events = await run(event)
+    assert events[-1]["conversation"]["preview"]
+    assert any(e.get("tool") == "preview_order" for e in events)
+    with pytest.raises(Conflict):
+        await run(event)
+    decline = await run(ChatEvent(event_id=uuid4(), expected_revision=1, message="no"))
+    assert any(e.get("status") == "confirmation_declined" for e in decline)
+    fresh = await scenario(app, profile)
+    assert not (await fresh(event))[-1]["conversation"]["preview"]
