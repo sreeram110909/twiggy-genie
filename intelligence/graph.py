@@ -79,6 +79,13 @@ async def understand(state: Flow):
     ):
         t.intent = simple("limits")
         t.revise = True
+    # A crash during interpretation must not leave the previous receipt actionable
+    # at a looser limit. Keep its private reference so we can still decline it.
+    updated = tighten(t.m.limits, t.delta)
+    if updated != t.m.limits or (t.problem and t.thread.confirmation):
+        t.m.limits = updated
+        t.m.receipt = t.m.decision = None
+        await t.persist(t.thread, False)
     if not t.intent and not t.problem:
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
         try:
@@ -93,7 +100,6 @@ def resolve(state: Flow):
     if t.command != "interpret" or t.m.operation:
         return state
     m = t.m
-    m.limits = tighten(m.limits, t.delta)
     t.followup = m.question is not None
     i = t.intent
     if re.search(r"\bspicy\b", t.text) and "less spicy" not in t.text and "kam spicy" not in t.text:
@@ -102,7 +108,7 @@ def resolve(state: Flow):
     if t.problem or not i:
         return state
     m.language = i.language
-    if i.preference == "spicy":
+    if i.preference == "spicy" and "spicy" in t.text:
         m.filters["min_spice"] = 4
     if re.search(r"\b(?:ke andar|chahiye|kar do|nahi|kam spicy)\b", t.text):
         m.language = "hi"
@@ -128,6 +134,10 @@ def resolve(state: Flow):
         r"\b(replace|swap|milder|cheaper|less spicy|kam spicy)\b", t.text
     ):
         t.problem = "Which dish would you like to change?"
+    if i.intent in {"add", "set", "replace"} and re.search(
+        r"(?:^|\s)-\d|\b\d+\.\d+ (?:portions?|items?)", t.text
+    ):
+        t.problem = "How many whole portions would you like?"
     if i.quantity is not None and not 1 <= i.quantity <= 99:
         t.problem = "How many portions should I use, from 1 to 99?"
     return state
@@ -183,7 +193,7 @@ async def respond(state: Flow):
     )[-8:]
     t.m.active = None
     await t.persist(t.thread, True)
-    if t.thread.state in router.APPROVAL and t.m.receipt and not t.m.operation:
+    if t.thread.state in router.APPROVAL and t.m.receipt and t.m.decision and not t.m.operation:
         emit(dict(type="preview_ready", preview=t.m.receipt))
         emit(
             dict(

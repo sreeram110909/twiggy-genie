@@ -4,7 +4,7 @@ import re
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from .resolver import candidates, clean, target
+from .resolver import candidates, clean, target, tighten
 from .responses import describe, reason, receipt
 
 YES = {"yes", "yes please", "confirm", "place this order", "confirm this amount", "haan", "haan ji"}
@@ -77,7 +77,9 @@ def offer(t, options, proposal, prefix=""):
     t.m.decision = uuid4()
     t.m.options = options
     t.m.proposal = proposal
-    listing = "\n".join(f"{i}. {describe(d)}" for i, d in enumerate(options, 1))
+    listing = "\n".join(
+        f"{i}. {proposal['quantity']} × {describe(d)}" for i, d in enumerate(options, 1)
+    )
     action = proposal["operation"]
     question = {
         "switch": "Replace your entire basket with this choice?",
@@ -186,12 +188,18 @@ def selected(t):
         clear(t)
         t.answer = "Your basket changed. Please review the options again."
         return
+    if t.command == "accept" and not t.text.endswith(p["operation"]):
+        t.answer = "Please review the proposed change and confirm that specific action."
+        return
     if p["operation"] == "revise":
         if t.command == "select":
             t.answer = "Please confirm the proposed budget change separately."
             return
+        # A monetary revision must never replace exclusions, diet or delivery limits.
         t.revision_limits = p["limits"]
-        return "preview_order", dict(p["limits"], expected_version=m.version, revise_limits=True)
+        prior = {k: v for k, v in t.cart["limits"].items() if v is not None}
+        revised = {**tighten(prior, m.limits), **p["limits"]}
+        return "preview_order", dict(revised, expected_version=m.version, revise_limits=True)
     index = t.event.option
     if t.command == "select" and index is None:
         index = next(
@@ -207,8 +215,11 @@ def selected(t):
     if not index or index > len(m.options):
         t.answer = "Which option number would you like?"
         return
-    t.choice = m.options[index - 1]
-    return search(t, dict(p, query=t.choice["dish_id"]))
+    chosen = m.options[index - 1]
+    if q := p.pop("requested_quantity", None):
+        return search(t, dict(p, quantity=q, query=chosen["dish_id"]))
+    t.choice = chosen
+    return search(t, dict(p, query=chosen["dish_id"]))
 
 
 def search(t, proposal):
@@ -256,6 +267,12 @@ def with_cart(t, data):
     if action == "cart" and not t.delta:
         t.answer = receipt(t.cart)
         return
+    if action == "set" and m.options and m.proposal and "it" in t.text and intent.quantity:
+        if len(m.options) > 1:
+            m.proposal["requested_quantity"] = intent.quantity
+            t.answer = f"Which option should I check for {intent.quantity} portions?"
+            return
+        return search(t, dict(m.proposal, quantity=intent.quantity, query=m.options[0]["dish_id"]))
     previous = m.question
     clear(t)
     if t.revise:
@@ -265,7 +282,7 @@ def with_cart(t, data):
         offer(
             t,
             [],
-            dict(operation="revise", limits=t.delta),
+            dict(operation="revise", limits={k: t.delta[k] for k in ("max_total", "strict_total")}),
             f"Proposed limit ₹{t.delta['max_total']}"
             + (" exclusive." if t.delta["strict_total"] else " inclusive."),
         )
@@ -275,6 +292,8 @@ def with_cart(t, data):
     if action == "menu":
         match = re.search(r"\br\d{3}\b", t.text)
         if match:
+            if m.limits or m.filters:
+                return search(t, dict(operation="add", quantity=1, query=match[0].upper()))
             return "get_menu", dict(restaurant_id=match[0].upper())
         ask(t, "Which restaurant menu should I show?", "menu")
         return
@@ -398,7 +417,10 @@ def handle(t, name, data):
             m.receipt = {
                 k: data[k] for k in ("cart", "expires_at", "estimated_arrival", "high_value")
             }
-            t.answer = receipt(data["cart"]) + " Shall I place this order?"
+            question = (
+                " Ye order place kar doon?" if m.language == "hi" else " Shall I place this order?"
+            )
+            t.answer = receipt(data["cart"]) + question
         elif status == "confirmation_declined":
             t.answer = "Confirmation declined. Your basket is unchanged."
         else:

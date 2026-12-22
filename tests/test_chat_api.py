@@ -65,3 +65,43 @@ async def test_no_approval_from_options(chat):
     assert c["preview"]["cart"]["items"][0]["dish_id"] == b["options"][1]["dish_id"]
     assert "place_order" not in chat.tools()
     assert "description" not in json.dumps(chat.events)
+
+
+async def test_two_owners_cannot_share_a_decision(chat, app):
+    import secrets
+
+    first = await chat.send("add D2114")
+    personal = (await chat.http.post("/api/auth/mcp-token")).json()["token"]
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url=app.state.origin,
+        headers={"Origin": app.state.origin, "X-Twiggy-CSRF": "1"},
+    ) as other:
+        login = dict(username=secrets.token_hex(10), password=secrets.token_urlsafe())
+        profile = dict(
+            diet="veg",
+            allergens=[],
+            budget=900,
+            address=dict(
+                city="Bengaluru",
+                label="Test",
+                address_text="Synthetic",
+                latitude=12.975,
+                longitude=77.558,
+            ),
+        )
+        assert (
+            await other.post("/api/auth/signup", json=dict(**profile, **login))
+        ).status_code == 201
+        assert (await other.post("/api/auth/login", json=login)).status_code == 204
+        other_chat = type(chat)(other)
+        assert (await other.get("/api/chat")).json()["conversation"]["messages"] == []
+        second = await other_chat.send("add D0001")
+        forged = await other_chat.send(action="approve", decision_id=first["decision_id"])
+        assert forged["decision_id"] == second["decision_id"] and not other_chat.tools()
+        assert forged["preview"]["cart"]["total"] == "343.00"
+        assert (await chat.http.get("/api/chat")).json()["conversation"] == first
+        assert (await chat.send("no"))["state"] == "IDLE"
+        assert await app.state.identity.resolve(personal, "mcp")
+        assert (await other_chat.send("yes"))["state"] == "ORDER_PLACED"
+        assert (await chat.http.get("/api/chat")).json()["order"] is None

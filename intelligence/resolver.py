@@ -112,10 +112,18 @@ def constraints(text):
             break
     if re.search(r"\bvegan\b", text):
         problem = "Vegan ingredients cannot be verified from these labels. Which supported restrictions should I use?"
-    if re.search(r"allerg|without|exclude|avoid|\bno\b|[- ]free\b|nahi|bilkul|can't eat", text):
+    negative = re.search(
+        r"allerg|without|exclude|avoid|\bno\b|[- ]free\b|nahi|bilkul|can't eat", text
+    )
+    if negative:
+        scope = (
+            text[negative.start() :]
+            if negative[0] in {"without", "exclude", "avoid", "no", "can't eat"}
+            else text
+        )
         exclusions = []
         for name, pattern in ALLERGIES.items():
-            if re.search(rf"\b(?:{pattern})\b", text):
+            if re.search(rf"\b(?:{pattern})\b", scope):
                 exclusions.append(name)
         if exclusions:
             requested["exclude_allergens"] = sorted(exclusions)
@@ -125,9 +133,15 @@ def constraints(text):
             problem = (
                 "Which ingredient should I exclude? I can check only the supplied allergen labels."
             )
-    if m := re.search(r"(\d+)\s*(?:minutes?|mins?|minut)\b", text):
-        requested["max_eta_minutes"] = int(m[1])
-    money_text = re.sub(r"\d+\s*(?:minutes?|mins?|minut)\b", "", text)
+    minutes = r"(?:(under|below|less than) )?(\d+)\s*(?:minutes?|mins?|minut)\b"
+    if m := re.search(minutes, text):
+        eta = int(m[2]) - int(bool(m[1]))
+        if 0 <= eta <= 1440:
+            requested["max_eta_minutes"] = eta
+        else:
+            problem = "What delivery limit in minutes should I use, up to 1440?"
+    money_text = re.sub(minutes, "", text)
+    money_text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", money_text)
     m = re.search(
         r"\b(under|below|less than|up to|upto|at most|max(?:imum)?|budget(?: to| of| is)?|limit(?: to)?)\s*"
         + AMOUNT,
@@ -140,7 +154,7 @@ def constraints(text):
         if (
             value.as_tuple().exponent < -2
             or value > Decimal("92233720368547758.07")
-            or money_text[m.end() :].startswith(",")
+            or re.match(r"[,\.]\d|[a-z]", money_text[m.end() :])
         ):
             problem = "What exact total in rupees should I use, with at most two decimal places?"
         else:
@@ -148,7 +162,7 @@ def constraints(text):
                 max_total=str(value),
                 strict_total=m[1] in {"under", "below", "less than"} or "ke andar" in text,
             )
-    elif re.search(r"₹|\bbudget\b|\bunder\b", text) and "max_eta_minutes" not in requested:
+    elif re.search(r"₹|\bbudget\b|\bunder\b", money_text):
         problem = "What maximum basket total in rupees should I use?"
     return requested, problem
 

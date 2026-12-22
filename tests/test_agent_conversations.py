@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 
 import pytest
 
@@ -121,3 +122,49 @@ async def test_swap(chat, app):
     c = await chat.send("yes")
     assert c["preview"]["cart"]["items"][0]["spice_level"] < 4
     assert "place_order" not in chat.tools()
+
+
+async def test_only_accept_named_proposal(chat):
+    await chat.send("add D2114")
+    a = await chat.send("change budget to 400")
+    assert a["state"] == "AWAITING_SELECTION"
+    b = await chat.send("yes, switch")
+    assert b["state"] == "AWAITING_SELECTION"
+    assert chat.tools() == ["view_cart"]
+    c = await chat.send("yes, revise")
+    assert c["limits"]["max_total"] == "400" and c["preview"]
+    assert "place_order" not in chat.tools()
+
+
+async def test_menu_cannot_discard_conversation_limits(chat):
+    await chat.send("offline under 100, no eggs")
+    b = await chat.send("menu R007")
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert b["limits"]["max_total"] == "100"
+    assert all(
+        "egg" not in d["allergens"] and Decimal(d["basket_total"]) < 100 for d in b["options"]
+    )
+
+
+async def test_money_and_eta_precision(chat):
+    a = await chat.send("order D2114 under ₹272.01, under 20 minutes")
+    assert a["limits"]["max_eta_minutes"] == 19 and a["preview"]
+    b = await chat.send("under 272.00")
+    assert b["state"] == "IDLE" and not b["preview"]
+    c = await chat.send("change budget to 1,000.019")
+    assert c["state"] == "AWAITING_CLARIFICATION"
+    assert c["limits"] == b["limits"]
+
+
+async def test_multiple_offer_quantity_requotes_before_add(chat):
+    offered = await chat.send("menu R007")
+    question = await chat.send("make it two")
+    assert question["state"] == "AWAITING_SELECTION" and "add_to_cart" not in chat.tools()
+    updated = await chat.send("first")
+    assert "add_to_cart" not in chat.tools()
+    assert updated["options"][0]["dish_id"] == offered["options"][0]["dish_id"]
+    assert Decimal(updated["options"][0]["basket_total"]) == 2 * Decimal(
+        offered["options"][0]["basket_total"]
+    )
+    result = await chat.send("yes")
+    assert result["preview"]["cart"]["items"][0]["quantity"] == 2

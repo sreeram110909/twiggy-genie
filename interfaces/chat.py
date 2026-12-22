@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+from datetime import datetime, timezone
 from uuid import uuid4
 
 import anyio
@@ -74,8 +75,14 @@ async def resume(request: Request, who: Principal = Depends(session)):
     except Exception:
         raise HTTPException(503, "Unable to refresh. No operation was repeated.") from None
     view = public(thread)
-    if view["preview"] and cart != view["preview"]["cart"]:
-        view.update(preview=None, decision_id=None)
+    if view["preview"] and (
+        cart != view["preview"]["cart"]
+        or view["recovery_required"]
+        or datetime.fromisoformat(view["preview"]["expires_at"]) <= datetime.now(timezone.utc)
+    ):
+        view.update(
+            preview=None, decision_id=view["decision_id"] if view["recovery_required"] else None
+        )
     return dict(conversation=view, cart=cart, order=order)
 
 

@@ -113,3 +113,47 @@ async def test_restart_during_edit(chat, app, db):
     await chat.send("add D0001")
     assert chat.tools() == ["view_cart"]
     assert (await chat.http.get("/api/chat")).json()["cart"]["total"] == "343.00"
+
+
+async def test_interrupted_restriction_cannot_authorize_old_receipt(chat, app):
+    # A model adapter failure is distinct from a normal provider rejection.
+    original = await chat.send("add D0001")
+
+    async def crash(*args):
+        raise RuntimeError("interrupted")
+
+    app.state.providers.interpret = crash
+    event = dict(
+        event_id=str(uuid4()), expected_revision=1, message="now keep it under 300, no soy"
+    )
+    assert "recoverable_error" in (await chat.http.post("/api/chat", json=event)).text
+    result = (await chat.http.get("/api/chat")).json()["conversation"]
+    assert not result["preview"] and not result["decision_id"]
+    assert result["limits"] == dict(max_total="300", strict_total=True, exclude_allergens=["soy"])
+    chat.rev = result["revision"]
+    await chat.send(action="approve", decision_id=original["decision_id"])
+    assert not chat.tools()
+    await chat.send("yes")
+    assert not chat.tools()
+    await chat.send("preview")
+    assert "place_order" not in chat.tools()
+
+
+async def test_logout_during_inference(chat, app, db):
+    from intelligence.resolver import simple
+
+    user = await owner(app, chat)
+
+    async def logout(*args):
+        assert (await chat.http.post("/api/auth/logout")).status_code == 204
+        return simple("add")
+
+    app.state.providers.interpret = logout
+    event = dict(event_id=str(uuid4()), expected_revision=0, message="add D2114 under 300")
+    response = await chat.http.post("/api/chat", json=event)
+    assert "recoverable_error" in response.text and "cart_updated" in response.text
+    with db.connect() as c:
+        assert not c.scalar(
+            select(AuthToken.id).where(AuthToken.user_id == user, AuthToken.scope == "mcp")
+        )
+        assert not c.scalar(select(Confirmation.id).where(Confirmation.user_id == user))
