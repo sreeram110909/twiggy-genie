@@ -1,11 +1,16 @@
 """Integration tests must be pointed explicitly at a disposable test database."""
 
+import json
 import os
+import secrets
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import make_url
 
+from intelligence.providers import Unavailable
+from intelligence.resolver import simple
 from persistence.database import maintenance_engine
 from persistence.seed import download, seed
 
@@ -144,3 +149,64 @@ def mcp_client(app, http):
             yield call, session, owner
 
     return connect
+
+
+# Chat tests deliberately replace language interpretation only.
+
+
+class Chat:
+    def __init__(self, http):
+        self.http = http
+        self.rev = 0
+        self.events = []
+
+    async def send(self, text=None, **fields):
+        body = dict(event_id=str(uuid4()), expected_revision=self.rev, **fields)
+        if text is not None:
+            body["message"] = text
+        r = await self.http.post("/api/chat", json=body)
+        assert r.status_code == 200, r.status_code
+        self.events = [
+            json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")
+        ]
+        assert self.events[-1]["type"] == "turn_completed", self.events
+        self.rev = self.events[-1]["conversation"]["revision"]
+        return self.events[-1]["conversation"]
+
+    def tools(self):
+        return [e["tool"] for e in self.events if e["type"] == "tool_started"]
+
+
+@pytest.fixture
+async def chat(http, app, monkeypatch):
+    from interfaces.chat import configure
+
+    monkeypatch.setenv("GENIE_ENABLED", "1")
+    configure(app)
+
+    async def interpret(text, state, metrics):
+        if "offline" in text:
+            raise Unavailable()
+        if "prawn" in text:
+            return simple("add", "prawn curry")
+        return simple("add", preference="spicy")
+
+    app.state.providers.interpret = interpret
+    http.headers.update({"Origin": app.state.origin, "X-Twiggy-CSRF": "1"})
+    login = dict(username=secrets.token_hex(10), password=secrets.token_urlsafe())
+    signup = dict(
+        **login,
+        diet="veg",
+        budget=3000,
+        allergens=["peanut"],
+        address=dict(
+            label="Test",
+            address_text="Private test address",
+            city="Bengaluru",
+            latitude=12.975,
+            longitude=77.558,
+        ),
+    )
+    assert (await http.post("/api/auth/signup", json=signup)).status_code == 201
+    assert (await http.post("/api/auth/login", json=login)).status_code == 204
+    return Chat(http)

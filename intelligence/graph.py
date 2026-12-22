@@ -116,7 +116,11 @@ def resolve(state: Flow):
             t.query = query
     if i.intent == "replace" and i.preference in ("milder", "cheaper"):
         t.query = None
-    if i.intent == "set" and not re.search(r"\b(make|set|change|kar|two|do|quantity)\b|\d", t.text):
+    if (
+        i.intent == "set"
+        and not t.followup
+        and not re.search(r"\b(make|set|change|kar|two|do|quantity)\b|\d", t.text)
+    ):
         t.problem = "How many portions should I use?"
     if i.intent == "remove" and not re.match(r"(remove|delete) ", t.text):
         t.problem = "Which dish do you want to remove?"

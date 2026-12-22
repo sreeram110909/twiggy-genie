@@ -57,6 +57,9 @@ def simple(intent, query=None, quantity=None, reference=None, preference="none")
 
 def deterministic(text):
     """Only exact user commands can authorize a destructive operation."""
+    text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
+    if re.fullmatch(r"(?:under|below|up to|at most|budget|limit)\s*" + AMOUNT, text):
+        return simple("limits")
     if text in {"basket", "cart", "view cart", "show my cart", "what's in my basket", "my cart"}:
         return simple("cart")
     if text in {
@@ -193,7 +196,10 @@ def target(items, text, last=None):
     matches = [i for i in items if tokens & set(re.findall(r"\w+", i["name"].casefold()))]
     if matches:
         return matches[0] if len(matches) == 1 else None
-    if len(items) == 1:
+    if len(items) == 1 and (
+        re.search(r"\b(it|that|this|more|do|kar|cheaper|milder)\b", text)
+        or re.fullmatch(r"\d+|less spicy|kam spicy", text)
+    ):
         return items[0]
     if text in {"it", "that", "this"}:
         return next((i for i in items if i["dish_id"] == last), None)

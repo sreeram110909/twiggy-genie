@@ -1,73 +1,8 @@
-"""Drive a real cookie, the compiled graph and the authenticated MCP endpoint."""
-
 import json
-import secrets
-from uuid import uuid4
 
 import pytest
 
-from intelligence.providers import Unavailable
-from intelligence.resolver import simple
-
 pytestmark = pytest.mark.anyio
-
-
-class Chat:
-    def __init__(self, http):
-        self.http = http
-        self.rev = 0
-        self.events = []
-
-    async def send(self, text=None, **fields):
-        body = dict(event_id=str(uuid4()), expected_revision=self.rev, **fields)
-        if text is not None:
-            body["message"] = text
-        r = await self.http.post("/api/chat", json=body)
-        assert r.status_code == 200, r.status_code
-        self.events = [
-            json.loads(line[6:]) for line in r.text.splitlines() if line.startswith("data: ")
-        ]
-        assert self.events[-1]["type"] == "turn_completed", self.events
-        self.rev = self.events[-1]["conversation"]["revision"]
-        return self.events[-1]["conversation"]
-
-    def tools(self):
-        return [e["tool"] for e in self.events if e["type"] == "tool_started"]
-
-
-@pytest.fixture
-async def chat(http, app, monkeypatch):
-    from interfaces.chat import configure
-
-    monkeypatch.setenv("GENIE_ENABLED", "1")
-    configure(app)
-
-    async def interpret(text, state, metrics):
-        if "offline" in text:
-            raise Unavailable()
-        if "prawn" in text:
-            return simple("add", "prawn curry")
-        return simple("add", preference="spicy")
-
-    app.state.providers.interpret = interpret
-    http.headers.update({"Origin": app.state.origin, "X-Twiggy-CSRF": "1"})
-    login = dict(username=secrets.token_hex(10), password=secrets.token_urlsafe())
-    signup = dict(
-        **login,
-        diet="veg",
-        budget=3000,
-        allergens=["peanut"],
-        address=dict(
-            label="Test",
-            address_text="Private test address",
-            city="Bengaluru",
-            latitude=12.975,
-            longitude=77.558,
-        ),
-    )
-    assert (await http.post("/api/auth/signup", json=signup)).status_code == 201
-    assert (await http.post("/api/auth/login", json=login)).status_code == 204
-    return Chat(http)
 
 
 async def test_refusal(chat):
@@ -94,3 +29,95 @@ async def test_two_approvals(chat):
     assert chat.tools() == ["track_order"]
     await chat.send("cancel my order")
     assert chat.tools() == ["cancel_order"]
+
+
+async def test_limit_and_explicit_switch(chat):
+    await chat.send("order D2114 under 300 in 30 minutes, no peanuts, vegetarian and spicy")
+    b = await chat.send("make it two")
+    assert b["state"] == "AWAITING_SELECTION" and b["options"][0]["basket_total"] == "228.00"
+    assert "place_order" not in chat.tools()
+    assert (await chat.http.get("/api/chat")).json()["cart"]["total"] == "272.00"
+    c = await chat.send("yes, switch")
+    assert c["state"] == "AWAITING_CONFIRMATION" and c["preview"]["cart"]["total"] == "228.00"
+    assert "place_order" not in chat.tools()
+    assert (await chat.send("yes"))["state"] == "ORDER_PLACED"
+
+
+async def test_approval_with_edit(chat):
+    await chat.send("add D2114")
+    b = await chat.send("yes, make it two")
+    assert "place_order" not in chat.tools()
+    assert b["preview"]["cart"]["items"][0]["quantity"] == 2
+    assert "Private test address" not in json.dumps(chat.events)
+
+
+async def test_hinglish(chat):
+    a = await chat.send("₹300 ke andar kuch spicy veg chahiye, peanuts bilkul nahi, 30 minute mein")
+    assert a["limits"] == dict(
+        diet="veg",
+        exclude_allergens=["peanut"],
+        strict_total=True,
+        max_total="300",
+        max_eta_minutes=30,
+    )
+    b = await chat.send("do kar do")
+    assert b["limits"] == a["limits"]
+    await chat.send("nahi, order mat karo")
+    assert "place_order" not in chat.tools()
+
+
+async def test_outage_then_retry(chat):
+    a = await chat.send("offline under 300 no peanuts")
+    assert a["limits"]["strict_total"] and "peanut" in a["limits"]["exclude_allergens"]
+    b = await chat.send("add D0001")
+    assert not b["preview"]
+    assert (await chat.http.get("/api/chat")).json()["cart"]["items"] == []
+
+
+async def test_revision(chat):
+    await chat.send("add D0001")
+    blocked = await chat.send("under 343")
+    assert blocked["preview"] is None
+    await chat.send("preview")
+    assert "budget_exceeded" in [e.get("status") for e in chat.events]
+    proposal = await chat.send("change budget to 343")
+    assert proposal["state"] == "AWAITING_SELECTION"
+    b = await chat.send("yes")
+    assert b["preview"]["cart"]["total"] == "343.00" and "place_order" not in chat.tools()
+
+
+@pytest.mark.parametrize("text", ["make it two", "something nice", "I have a nut allergy"])
+async def test_clarify(chat, text):
+    b = await chat.send(text)
+    assert b["state"] == "AWAITING_CLARIFICATION"
+    assert b["messages"][-1]["text"].count("?") == 1 and "add_to_cart" not in chat.tools()
+
+
+async def test_ambiguity_resolved(chat):
+    await chat.send("add D0001")
+    await chat.send("add D0005")
+    b = await chat.send("make it two")
+    assert b["state"] == "AWAITING_CLARIFICATION"
+    c = await chat.send("D0005")
+    assert [l["quantity"] for l in c["preview"]["cart"]["items"]] == [1, 2]
+
+
+async def test_swap(chat, app):
+    from sqlalchemy import update
+
+    from persistence.models import Address
+
+    user = await app.state.identity.resolve(chat.http.cookies.get(app.state.cookie), "web")
+    async with app.state.identity.sessions.begin() as db:
+        await db.execute(
+            update(Address)
+            .where(Address.user_id == user.user_id)
+            .values(city="Hyderabad", latitude=17.33, longitude=78.45)
+        )
+    a = await chat.send("add D0079")
+    assert a["preview"]["cart"]["items"][0]["spice_level"] == 4
+    b = await chat.send("swap the paneer for something less spicy")
+    assert b["state"] == "AWAITING_SELECTION" and b["options"][0]["spice_level"] < 4
+    c = await chat.send("yes")
+    assert c["preview"]["cart"]["items"][0]["spice_level"] < 4
+    assert "place_order" not in chat.tools()
