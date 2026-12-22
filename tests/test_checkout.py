@@ -216,3 +216,47 @@ async def test_prior_cart_version_cannot_edit_new_basket(diner, transact):
     assert (
         await transact(edit, owner, dish_id="D0001", expected_version=receipt["cart"]["version"])
     )["status"] == "stale_cart"
+
+
+@pytest.mark.parametrize("amount", [199999, 200000, 200001])
+async def test_exact_paise_at_checkout(db, diner, transact, amount):
+    # v1 dish prices are whole rupees. Exercise a one-paisa difference in the test DB.
+    owner = await diner()
+    statement = update(Dish).where(Dish.id == "D0001")
+    with db.begin() as c:
+        original = c.scalar(select(Dish.price_paise).where(Dish.id == "D0001"))
+        c.execute(statement.values(price_paise=amount))
+    try:
+        receipt = await prepare(transact, owner)
+        key = receipt["confirmation_id"]
+        high = amount > 200000
+        assert receipt["high_value"] is high
+        outcome = await transact(place, owner, confirmation_id=key)
+        assert outcome["status"] == ("requires_high_value_approval" if high else "order_placed")
+        if high:
+            with db.begin() as c:
+                c.execute(
+                    update(Confirmation)
+                    .where(Confirmation.id == key)
+                    .values(expires_at=func.clock_timestamp())
+                )
+            expired = await transact(place, owner, confirmation_id=key, high_value_approved=True)
+            assert expired["status"] == "confirmation_expired" and count_orders(db, owner) == 0
+    finally:
+        with db.begin() as c:
+            c.execute(statement.values(price_paise=original))
+
+
+async def test_default_budget_and_strict_limit_are_distinct(diner, transact):
+    owner = await diner(budget=50000)
+    result = await transact(edit, owner, dish_id="D0004", quantity=2)
+    assert result["status"] == "budget_exceeded" and result["excess"] == "72.00"
+    assert (await transact(preview, owner))["status"] == "empty_cart"
+    assert (
+        await transact(
+            edit, owner, dish_id="D0001", requested={"max_total_paise": 34300, "strict_total": True}
+        )
+    )["status"] == "budget_exceeded"
+    assert (await transact(edit, owner, dish_id="D0001", requested={"max_total_paise": 34300}))[
+        "status"
+    ] == "ok"
