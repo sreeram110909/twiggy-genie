@@ -92,6 +92,7 @@ async def chat(event: ChatEvent, request: Request, who: Principal = Depends(sess
 
     app = request.app
     app.state.limits.check("chat")
+    app.state.limits.check("chat_user", who.user_id)
     sessions = app.state.identity.sessions
     try:
         record = await conversations.claim(

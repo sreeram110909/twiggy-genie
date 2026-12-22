@@ -24,6 +24,7 @@ class Principal:
     user_id: UUID
     token_id: UUID
     demo: bool = False
+    guest: bool = False
 
 
 def digest(raw: str) -> str:
@@ -35,6 +36,7 @@ class Identity:
         self.sessions = sessions
         self.session_ttl = setting("SESSION_TTL_SECONDS", 86400, 2592000)
         self.mcp_ttl = setting("MCP_TOKEN_TTL_SECONDS", 86400, 2592000)
+        self.demo_ttl = min(self.session_ttl, setting("GENIE_DEMO_SECONDS", 1800, 3600))
         self.passwords = PasswordHasher(memory_cost=19456, time_cost=2, parallelism=1)
         self.hash_slot = anyio.CapacityLimiter(1)
         # Unknown usernames take the same password verification path.
@@ -88,7 +90,39 @@ class Identity:
             raw, _ = await self.issue(db, row.id, "web")
             return raw
 
-    async def issue(self, db, user_id: UUID, scope: str):
+    async def start_demo(self):
+        # Fresh passwordless synthetic principal. No reusable login or personal MCP token.
+        async with self.sessions.begin() as db:
+            await db.execute(select(func.pg_advisory_xact_lock(51001)))
+            since = func.clock_timestamp() - timedelta(days=1)
+            grants = await db.scalar(
+                select(func.count())
+                .select_from(AuthToken)
+                .where(AuthToken.demo_inference_until > since)
+            )
+            if grants >= setting("GENIE_DEMOS_PER_DAY", 24):
+                return None
+            user = User(
+                account_type="evaluation", diet="veg", allergens=["peanut"], budget_paise=50000
+            )
+            db.add(user)
+            await db.flush()
+            db.add(
+                Address(
+                    user_id=user.id,
+                    city="Bengaluru",
+                    label="Demo",
+                    address_text="Synthetic location",
+                    latitude="12.975",
+                    longitude="77.558",
+                    coordinate_source="saved",
+                    is_default=True,
+                )
+            )
+            raw, _ = await self.issue(db, user.id, "web", demo=True)
+            return raw
+
+    async def issue(self, db, user_id: UUID, scope: str, *, demo=False):
         raw = secrets.token_urlsafe(32)
         seconds = self.session_ttl if scope == "web" else self.mcp_ttl
         record = AuthToken(
@@ -97,6 +131,9 @@ class Identity:
             scope=scope,
             expires_at=func.now() + timedelta(seconds=seconds),
         )
+        if demo:
+            record.expires_at = func.now() + timedelta(seconds=self.demo_ttl)
+            record.demo_inference_until = record.expires_at
         db.add(record)
         await db.flush()
         return raw, record.id
@@ -179,10 +216,15 @@ class Identity:
             return None
         query = select(AuthToken.user_id, AuthToken.id)
         demo = os.getenv("GENIE_DEMO_USERNAME", "").strip().lower()
-        if scope == "web" and demo:
-            query = query.join(User, User.id == AuthToken.user_id).add_columns(
-                (User.login_identifier == demo) & (User.account_type == "registered")
-            )
+        if scope == "web":
+            grant = AuthToken.demo_inference_until
+            active = grant.is_not(None) & (grant > func.clock_timestamp())
+            if demo:
+                query = query.join(User, User.id == AuthToken.user_id)
+                active = active | (
+                    (User.login_identifier == demo) & (User.account_type == "registered")
+                )
+            query = query.add_columns(active, grant.is_not(None))
         async with self.sessions() as db:
             row = (
                 await db.execute(

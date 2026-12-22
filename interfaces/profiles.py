@@ -33,7 +33,7 @@ async def profile(request: Request, who: Principal = Depends(session)) -> Profil
             .order_by(Address.is_default.desc(), Address.id)
         )
         return ProfileResponse(
-            username=user.login_identifier,
+            username="Synthetic demo" if who.guest else user.login_identifier,
             diet=user.diet,
             allergens=user.allergens,
             budget=Decimal(user.budget_paise) / 100,

@@ -1,9 +1,11 @@
 """Web sessions and MCP bearers authenticate separate entry points."""
 
+import os
 import re
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import StrictBool
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -11,7 +13,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from business_logic.identity import Identity, Principal
 
 from .limits import JsonRoute
-from .schemas import Credentials, PersonalToken, Signup
+from .schemas import Credentials, Input, PersonalToken, Signup
 
 
 class BearerAuth:
@@ -82,10 +84,40 @@ async def login(form: Credentials, request: Request, response: Response):
     raw = await state.identity.login(form.username, form.password.get_secret_value())
     if not raw:
         raise HTTPException(401, "Invalid credentials")
+    set_session(response, state, raw, state.identity.session_ttl)
+
+
+class Consent(Input):
+    eligible_adult_in_india: StrictBool
+    synthetic_only: StrictBool
+    accept_provider_processing: StrictBool
+
+
+@router.post("/demo", status_code=204)
+async def demo(form: Consent, request: Request, response: Response):
+    state = request.app.state
+    state.limits.check("demo")
+    if not all(form.model_dump().values()):
+        raise HTTPException(403, "Adult eligibility and synthetic demo consent required")
+    if (
+        not hasattr(state, "providers")
+        or os.getenv("GENIE_TRY_ENABLED", "1") != "1"
+        or not any(os.getenv(k, "").strip() for k in ("GROQ_API_KEY", "GEMINI_API_KEY"))
+    ):
+        raise HTTPException(503, "Demo unavailable")
+    if await state.identity.resolve(request.cookies.get(state.cookie, ""), "web"):
+        raise HTTPException(409, "Sign out before starting a fresh demo")
+    raw = await state.identity.start_demo()
+    if not raw:
+        raise HTTPException(429, "Demo capacity reached")
+    set_session(response, state, raw, state.identity.demo_ttl)
+
+
+def set_session(response, state, raw, ttl):
     response.set_cookie(
         state.cookie,
         raw,
-        max_age=state.identity.session_ttl,
+        max_age=ttl,
         secure=state.secure,
         httponly=True,
         samesite="strict",
@@ -102,6 +134,8 @@ async def logout(request: Request, response: Response, who: Principal = Depends(
 @router.post("/mcp-token", status_code=201)
 async def issue(request: Request, who: Principal = Depends(session)) -> PersonalToken:
     state = request.app.state
+    if who.guest:
+        raise HTTPException(403, "Personal tokens require a registered account")
     state.limits.check("issue")
     async with state.identity.sessions.begin() as db:
         raw, token_id = await state.identity.issue(db, who.user_id, "mcp")

@@ -18,6 +18,8 @@ from persistence.database import setting
 class Limits:
     def __init__(self):
         self.caps = {
+            "demo": setting("GENIE_DEMOS_PER_MINUTE", 3),
+            "chat_user": setting("GENIE_USER_CHAT_PER_MINUTE", 20),
             "chat": setting("GENIE_CHAT_PER_MINUTE", 30),
             "login": setting("LOGIN_PER_MINUTE", 60),
             "account": setting("ACCOUNT_LOGIN_PER_MINUTE", 8),
