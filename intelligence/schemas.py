@@ -1,0 +1,72 @@
+"""Model suggestions are separate from trusted decisions and checkout records."""
+
+from typing import Literal
+from uuid import UUID
+from pydantic import BaseModel, ConfigDict, Field
+
+State = Literal[
+    "IDLE",
+    "AWAITING_CLARIFICATION",
+    "AWAITING_SELECTION",
+    "AWAITING_CONFIRMATION",
+    "AWAITING_HIGH_VALUE_APPROVAL",
+    "ORDER_PLACED",
+]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Intent(Strict):
+    intent: Literal[
+        "search",
+        "menu",
+        "add",
+        "set",
+        "remove",
+        "replace",
+        "cart",
+        "preview",
+        "select",
+        "track",
+        "cancel",
+        "limits",
+        "clarify",
+        "unsupported",
+    ]
+    query: str | None
+    reference: str | None
+    quantity: int | None
+    preference: Literal["spicy", "milder", "cheaper", "fast", "light", "none"]
+    language: Literal["en", "hi"]
+
+
+class Operation(Strict):
+    name: Literal["add_to_cart", "preview_order", "place_order", "cancel_order"]
+    arguments: dict
+
+
+class Memory(Strict):
+    limits: dict = Field(default_factory=dict)
+    filters: dict = Field(default_factory=dict)
+    options: list[dict] = Field(default_factory=list, max_length=5)
+    question: str | None = None
+    proposal: dict | None = None
+    last_dish: str | None = None
+    order_id: UUID | None = None
+    receipt: dict | None = None
+    decision: UUID | None = None
+    operation: Operation | None = None
+    events: list[UUID] = Field(default_factory=list, max_length=32)
+    active: UUID | None = None
+    language: Literal["en", "hi"] = "en"
+    version: int = 0
+
+
+class Thread(Strict):
+    revision: int = 0
+    state: State = "IDLE"
+    confirmation: UUID | None = None
+    memory: Memory = Field(default_factory=Memory)
+    messages: list[dict] = Field(default_factory=list, max_length=8)
