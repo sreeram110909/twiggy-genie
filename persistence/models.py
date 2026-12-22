@@ -1,4 +1,4 @@
-"""The five Phase 2 tables. Money is integer paise, times are timezone-aware."""
+"""Identity, catalogue and commerce. Money is integer paise, times are timezone-aware."""
 
 from datetime import datetime
 from decimal import Decimal
@@ -10,13 +10,15 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 DIETS = ("veg", "jain", "eggetarian", "nonveg")
@@ -130,3 +132,89 @@ class Dish(Base):
         CheckConstraint("spice_level BETWEEN 0 AND 5 AND rating BETWEEN 0 AND 5"),
         CheckConstraint("price_paise >= 0 AND prep_minutes >= 0"),
     )
+
+
+class Cart(Base):
+    __tablename__ = "carts"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"))
+    status: Mapped[str] = mapped_column(server_default="ACTIVE")
+    version: Mapped[int]
+    request_limits: Mapped[dict] = mapped_column(JSONB)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+    __table_args__ = (
+        Index("one_active_cart", "user_id", unique=True, postgresql_where=text("status='ACTIVE'")),
+        CheckConstraint("version >= 0 AND status IN ('ACTIVE','CHECKED_OUT')"),
+    )
+
+
+class CartItem(Base):
+    __tablename__ = "cart_items"
+    cart_id: Mapped[UUID] = mapped_column(ForeignKey("carts.id"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    quantity: Mapped[int]
+    __table_args__ = (CheckConstraint("quantity > 0"),)
+
+
+class Confirmation(Base):
+    __tablename__ = "confirmations"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    cart_id: Mapped[UUID] = mapped_column(ForeignKey("carts.id"))
+    cart_version: Mapped[int]
+    profile_version: Mapped[int]
+    address_id: Mapped[UUID] = mapped_column(ForeignKey("addresses.id"))
+    preview_snapshot: Mapped[dict] = mapped_column(JSONB)
+    total_paise: Mapped[int] = mapped_column(BigInteger)
+    spending_limit_paise: Mapped[int] = mapped_column(BigInteger)
+    stage: Mapped[str]
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        Index("confirmations_owner_expiry", "user_id", "expires_at"),
+        CheckConstraint(
+            "stage IN ('PREVIEWED','PENDING_HIGH_VALUE_APPROVAL','CONSUMED','INVALIDATED')"
+        ),
+        CheckConstraint("(stage='CONSUMED') = (consumed_at IS NOT NULL)"),
+        CheckConstraint("total_paise >= 0 AND total_paise <= spending_limit_paise"),
+    )
+
+
+class Order(Base):
+    __tablename__ = "orders"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    confirmation_id: Mapped[UUID] = mapped_column(ForeignKey("confirmations.id"), unique=True)
+    cart_id: Mapped[UUID] = mapped_column(ForeignKey("carts.id"))
+    cart_version: Mapped[int]
+    total_paise: Mapped[int] = mapped_column(BigInteger)
+    delivery_snapshot: Mapped[dict] = mapped_column(JSONB)
+    eta_minutes: Mapped[int]
+    transition_seconds: Mapped[list[int]] = mapped_column(ARRAY(Integer))
+    status: Mapped[str]
+    placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        Index("orders_owner_time", "user_id", "placed_at"),
+        UniqueConstraint("cart_id", "cart_version"),
+        CheckConstraint(
+            "status IN ('PLACED','ACCEPTED','PREPARING','OUT_FOR_DELIVERY','DELIVERED','CANCELLED')"
+        ),
+        CheckConstraint("(status='CANCELLED') = (cancelled_at IS NOT NULL)"),
+        CheckConstraint("total_paise >= 0 AND eta_minutes >= 0"),
+    )
+
+
+class OrderItem(Base):
+    __tablename__ = "order_items"
+    order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"), primary_key=True)
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    purchased_name: Mapped[str]
+    quantity: Mapped[int]
+    unit_price_paise: Mapped[int] = mapped_column(BigInteger)
+    item_snapshot: Mapped[dict] = mapped_column(JSONB)
+    __table_args__ = (CheckConstraint("quantity > 0 AND unit_price_paise >= 0"),)
