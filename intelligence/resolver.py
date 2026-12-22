@@ -1,0 +1,216 @@
+"""Extract literal safety requirements locally and resolve IDs against MCP results."""
+
+import re
+from decimal import Decimal
+
+from .schemas import Intent
+
+DIETS = ("jain", "veg", "eggetarian", "nonveg")
+ALLERGIES = {
+    "peanut": r"peanuts?|groundnuts?|moongfali",
+    "tree_nut": r"tree[ _-]?nuts?|almonds?|cashews?|walnuts?",
+    "dairy": r"dairy|milk|lactose",
+    "gluten": "gluten",
+    "egg": "eggs?",
+    "soy": "soy|soya",
+    "shellfish": "shellfish|prawns?|shrimp|crab",
+}
+NUMBERS = {
+    "one": 1,
+    "two": 2,
+    "three": 3,
+    "four": 4,
+    "five": 5,
+    "six": 6,
+    "seven": 7,
+    "eight": 8,
+    "nine": 9,
+    "ten": 10,
+    "ek": 1,
+    "do": 2,
+    "teen": 3,
+    "chaar": 4,
+}
+NUMBER = r"\d+|" + "|".join(NUMBERS)
+AMOUNT = r"(?:₹|rs\.?|inr)?\s*(\d+(?:\.\d+)?)"
+DISH = r"\bd[0-9]{4}\b"
+
+
+def clean(text):
+    return " ".join(text.casefold().split()).strip(" .!?")
+
+
+def number(value):
+    return NUMBERS.get(value) if not value.isdecimal() else int(value)
+
+
+def simple(intent, query=None, quantity=None, reference=None, preference="none"):
+    return Intent(
+        intent=intent,
+        query=query,
+        quantity=quantity,
+        reference=reference,
+        preference=preference,
+        language="en",
+    )
+
+
+def deterministic(text):
+    """Only exact user commands can authorize a destructive operation."""
+    if text in {"basket", "cart", "view cart", "show my cart", "what's in my basket", "my cart"}:
+        return simple("cart")
+    if text in {
+        "checkout",
+        "preview",
+        "preview order",
+        "show receipt",
+        "review my order",
+        "review order",
+    }:
+        return simple("preview")
+    if text in {
+        "track",
+        "track order",
+        "where is it",
+        "where is my order",
+        "track my order",
+        "order status",
+    }:
+        return simple("track")
+    if text in {"cancel", "cancel it", "cancel my order", "cancel order", "cancel the order"}:
+        return simple("cancel")
+    if text in {"something nice", "anything", "order something", "something good"}:
+        return simple("clarify")
+    if m := re.fullmatch(
+        rf"(?:make it |make that |set (?:it )?to )?({NUMBER})(?: portions?| kar do| karna)?", text
+    ):
+        return simple("set", quantity=number(m[1]))
+    if m := re.fullmatch(rf"add ({NUMBER}) more", text):
+        return simple("add", quantity=number(m[1]))
+    if m := re.fullmatch(r"(?:remove|delete) (?:the )?(.+)", text):
+        return simple("remove", reference=m[1])
+    if "less spicy" in text or "kam spicy" in text or "milder" in text:
+        return simple("replace", preference="milder")
+    if text in {"cheaper", "something cheaper", "find something cheaper"}:
+        return simple("replace", preference="cheaper")
+    if m := re.fullmatch(rf"(?:add|order|get) (?:({NUMBER}) )?({DISH})", text):
+        return simple("add", m[2], number(m[1]) if m[1] else 1)
+    if m := re.fullmatch(r"(?:show |get )?(?:the )?menu (?:for |of )?(r\d{3})", text):
+        return simple("menu", m[1])
+
+
+def constraints(text):
+    requested = {}
+    problem = None
+    diets = re.sub(r"non[ -]?veg(?:etarian)?", "nonveg", text)
+    for diet in DIETS:
+        if re.search(r"\b" + ("veg(?:etarian)?" if diet == "veg" else diet) + r"\b", diets):
+            requested["diet"] = diet
+            break
+    if re.search(r"\bvegan\b", text):
+        problem = "Vegan ingredients cannot be verified from these labels. Which supported restrictions should I use?"
+    if re.search(r"allerg|without|exclude|avoid|\bno\b|[- ]free\b|nahi|bilkul|can't eat", text):
+        exclusions = []
+        for name, pattern in ALLERGIES.items():
+            if re.search(rf"\b(?:{pattern})\b", text):
+                exclusions.append(name)
+        if exclusions:
+            requested["exclude_allergens"] = sorted(exclusions)
+        if re.search(r"\bnuts?\b", re.sub(r"tree[ _-]?nuts?", "", text)):
+            problem = "Should I exclude peanuts, tree nuts, or both?"
+        elif not exclusions:
+            problem = (
+                "Which ingredient should I exclude? I can check only the supplied allergen labels."
+            )
+    if m := re.search(r"(\d+)\s*(?:minutes?|mins?|minut)\b", text):
+        requested["max_eta_minutes"] = int(m[1])
+    money_text = re.sub(r"\d+\s*(?:minutes?|mins?|minut)\b", "", text)
+    m = re.search(
+        r"\b(under|below|less than|up to|upto|at most|max(?:imum)?|budget(?: to| of| is)?|limit(?: to)?)\s*"
+        + AMOUNT,
+        money_text,
+    )
+    if not m:
+        m = re.search(r"()" + AMOUNT + r"\s*(?:ke andar|tak|rupees)\b", money_text)
+    if m:
+        value = Decimal(m[2])
+        if (
+            value.as_tuple().exponent < -2
+            or value > Decimal("92233720368547758.07")
+            or money_text[m.end() :].startswith(",")
+        ):
+            problem = "What exact total in rupees should I use, with at most two decimal places?"
+        else:
+            requested.update(
+                max_total=str(value),
+                strict_total=m[1] in {"under", "below", "less than"} or "ke andar" in text,
+            )
+    elif re.search(r"₹|\bbudget\b|\bunder\b", text) and "max_eta_minutes" not in requested:
+        problem = "What maximum basket total in rupees should I use?"
+    return requested, problem
+
+
+def tighten(saved, delta):
+    result = dict(saved)
+    if "diet" in delta:
+        result["diet"] = min(delta["diet"], saved.get("diet", "nonveg"), key=DIETS.index)
+    if "exclude_allergens" in delta:
+        result["exclude_allergens"] = sorted(
+            set(saved.get("exclude_allergens", [])) | set(delta["exclude_allergens"])
+        )
+    if "max_eta_minutes" in delta:
+        result["max_eta_minutes"] = min(
+            saved.get("max_eta_minutes", 1440), delta["max_eta_minutes"]
+        )
+    if "max_total" in delta:
+        new = Decimal(delta["max_total"])
+        old = Decimal(saved.get("max_total", "Infinity"))
+        if new < old or (new == old and delta["strict_total"]):
+            result.update(max_total=delta["max_total"], strict_total=delta["strict_total"])
+    return result
+
+
+def target(items, text, last=None):
+    explicit = [i for i in items if i["dish_id"].lower() in text]
+    if explicit or re.search(DISH, text):
+        return explicit[0] if len(explicit) == 1 else None
+    tokens = set(re.findall(r"\w+", text)) - {
+        "it",
+        "the",
+        "one",
+        "that",
+        "this",
+        "for",
+        "two",
+        "my",
+        "please",
+        "something",
+        "less",
+        "spicy",
+        "more",
+        "a",
+    }
+    matches = [i for i in items if tokens & set(re.findall(r"\w+", i["name"].casefold()))]
+    if matches:
+        return matches[0] if len(matches) == 1 else None
+    if len(items) == 1:
+        return items[0]
+    if text in {"it", "that", "this"}:
+        return next((i for i in items if i["dish_id"] == last), None)
+
+
+def candidates(result, filters):
+    """Preserve existing MCP rank. Never include blocked menu rows."""
+    choices = []
+    for restaurant in result.get("restaurants", []):
+        if not restaurant["is_open"]:
+            continue
+        for d in restaurant["dishes"]:
+            if d["issue"] or not filters.get("min_spice", 0) <= d["spice_level"] <= filters.get(
+                "max_spice", 5
+            ):
+                continue
+            choices.append(
+                dict(d, restaurant_id=restaurant["restaurant_id"], restaurant=restaurant["name"])
+            )
+    return choices[:5]

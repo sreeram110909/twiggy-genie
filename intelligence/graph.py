@@ -1,0 +1,216 @@
+"""One bounded LangGraph invocation per event. No suspended purchase execution."""
+
+import asyncio
+import re
+from dataclasses import dataclass, field
+from time import monotonic
+from typing import Callable, TypedDict
+
+from langgraph.config import get_stream_writer
+from langgraph.graph import END, START, StateGraph
+
+from . import decisions as router
+from .mcp_client import WRITES
+from .providers import Unavailable
+from .resolver import DISH, clean, constraints, deterministic, simple, tighten
+from .responses import LABELS, public
+from .schemas import Intent, Operation, Thread
+
+
+@dataclass
+class Turn:
+    thread: Thread
+    event: object
+    provider: object
+    call: Callable
+    persist: Callable
+    metrics: list = field(default_factory=list)
+    calls: int = 0
+    command: str = ""
+    text: str = ""
+    delta: dict = field(default_factory=dict)
+    problem: str | None = None
+    intent: Intent | None = None
+    query: str | None = None
+    editing: bool = False
+    followup: bool = False
+    revise: bool = False
+    revision_limits: dict | None = None
+    cart: dict = field(default_factory=dict)
+    proposal: dict = field(default_factory=dict)
+    choice: dict | None = None
+    auto: bool = False
+    prefix: str = ""
+    answer: str = ""
+    next_call: tuple | None = None
+    args: dict = field(default_factory=dict)
+    previous: tuple | None = None
+
+    @property
+    def m(self):
+        return self.thread.memory
+
+
+class Flow(TypedDict):
+    turn: Turn
+
+
+async def understand(state: Flow):
+    t = state["turn"]
+    t.text = clean(t.event.message or "")
+    t.command = router.command(t.event, t.thread)
+    if t.command != "interpret" or t.m.operation:
+        return state
+    t.delta, t.problem = constraints(t.text)
+    t.intent = deterministic(t.text)
+    if t.m.question == "restriction" and t.text in {"both", "peanuts", "tree nuts"}:
+        labels = {"both": ["peanut", "tree_nut"], "peanuts": ["peanut"], "tree nuts": ["tree_nut"]}
+        t.delta["exclude_allergens"] = labels[t.text]
+        t.problem = None
+        t.intent = simple("search")
+    if t.m.question == "line" and t.m.proposal:
+        p = t.m.proposal
+        t.intent = simple(p["operation"], quantity=p["quantity"])
+    if t.m.question == "quantity" and re.fullmatch(r"\d+", t.text):
+        t.intent = simple("set", quantity=int(t.text))
+    if (
+        re.search(r"\b(?:change|increase|raise|revise|set) (?:my |the )?(?:budget|limit)\b", t.text)
+        and "max_total" in t.delta
+    ):
+        t.intent = simple("limits")
+        t.revise = True
+    if not t.intent and not t.problem:
+        get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
+        try:
+            t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)
+        except Unavailable:
+            t.problem = "Language service unavailable. Please repeat the request. Your restrictions are retained."
+    return state
+
+
+def resolve(state: Flow):
+    t = state["turn"]
+    if t.command != "interpret" or t.m.operation:
+        return state
+    m = t.m
+    m.limits = tighten(m.limits, t.delta)
+    t.followup = m.question is not None
+    i = t.intent
+    if re.search(r"\bspicy\b", t.text) and "less spicy" not in t.text and "kam spicy" not in t.text:
+        m.filters.pop("max_spice", None)
+        m.filters["min_spice"] = 4
+    if t.problem or not i:
+        return state
+    m.language = i.language
+    if i.preference == "spicy":
+        m.filters["min_spice"] = 4
+    if re.search(r"\b(?:ke andar|chahiye|kar do|nahi|kam spicy)\b", t.text):
+        m.language = "hi"
+    if match := re.search(DISH, t.text):
+        t.query = match[0].upper()
+    elif i.query:
+        query = i.query.strip().lower()
+        if not query or len(query) > 100 or query not in t.text or "_" in query:
+            t.problem = "Which dish or cuisine should I look for?"
+        else:
+            t.query = query
+    if i.intent == "replace" and i.preference in ("milder", "cheaper"):
+        t.query = None
+    if i.intent == "set" and not re.search(r"\b(make|set|change|kar|two|do|quantity)\b|\d", t.text):
+        t.problem = "How many portions should I use?"
+    if i.intent == "remove" and not re.match(r"(remove|delete) ", t.text):
+        t.problem = "Which dish do you want to remove?"
+    if i.intent == "replace" and not re.search(
+        r"\b(replace|swap|milder|cheaper|less spicy|kam spicy)\b", t.text
+    ):
+        t.problem = "Which dish would you like to change?"
+    if i.quantity is not None and not 1 <= i.quantity <= 99:
+        t.problem = "How many portions should I use, from 1 to 99?"
+    return state
+
+
+def decide(state: Flow):
+    t = state["turn"]
+    if t.previous:
+        name, data = t.previous
+        t.next_call = router.handle(t, name, data)
+    else:
+        t.next_call = router.start(t)
+    if t.calls >= 6 and t.next_call:
+        t.next_call = None
+        t.answer = "Please review your current basket before continuing."
+    return state
+
+
+async def execute(state: Flow):
+    t = state["turn"]
+    name, t.args = t.next_call
+    if name in WRITES:
+        t.m.operation = Operation(name=name, arguments=t.args)
+        await t.persist(t.thread, False)
+    t.calls += 1
+    emit = get_stream_writer()
+    label = "Withdrawing the confirmation" if "decline_confirmation_id" in t.args else LABELS[name]
+    emit(dict(type="tool_started", tool=name, message=label))
+    start = monotonic()
+    data = await t.call(name, t.args)
+    elapsed = round((monotonic() - start) * 1000)
+    emit(dict(type="tool_finished", tool=name, status=data["status"], ms=elapsed))
+    if name in WRITES or (t.m.operation and name == "track_order"):
+        t.m.operation = None
+    if data.get("cart"):
+        emit(dict(type="cart_updated", cart=data["cart"]))
+    if data.get("order_id"):
+        emit(dict(type="order_changed", order=data))
+    t.previous = (name, data)
+    return state
+
+
+async def respond(state: Flow):
+    t = state["turn"]
+    emit = get_stream_writer()
+    if not t.answer:
+        raise RuntimeError("No verified outcome")
+    # Store a bounded action summary instead of retaining private customer messages.
+    summary = t.intent.intent if t.intent else t.command
+    t.thread.messages = (
+        t.thread.messages
+        + [{"role": "user", "action": summary}, {"role": "assistant", "text": t.answer[:1800]}]
+    )[-8:]
+    t.m.active = None
+    await t.persist(t.thread, True)
+    if t.thread.state in router.APPROVAL and t.m.receipt and not t.m.operation:
+        emit(dict(type="preview_ready", preview=t.m.receipt))
+        emit(
+            dict(
+                type="approval_required",
+                stage=t.thread.state,
+                decision_id=str(t.m.decision),
+                total=t.m.receipt["cart"]["total"],
+            )
+        )
+    for part in t.answer.splitlines(keepends=True):
+        emit(dict(type="message_delta", text=part))
+        await asyncio.sleep(0)
+    emit(
+        dict(
+            type="turn_completed",
+            conversation=public(t.thread),
+            tool_calls=t.calls,
+            usage=t.metrics,
+        )
+    )
+    return state
+
+
+def workflow():
+    graph = StateGraph(Flow)
+    for node in (understand, resolve, decide, execute, respond):
+        graph.add_node(node)
+    graph.add_edge(START, "understand")
+    graph.add_edge("understand", "resolve")
+    graph.add_edge("resolve", "decide")
+    graph.add_conditional_edges("decide", lambda s: "execute" if s["turn"].next_call else "respond")
+    graph.add_edge("execute", "decide")
+    graph.add_edge("respond", END)
+    return graph.compile()

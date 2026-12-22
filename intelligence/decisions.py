@@ -1,0 +1,433 @@
+"""The router alone constructs commerce calls. No model-supplied IDs or permissions."""
+
+import re
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+from .resolver import candidates, clean, target
+from .responses import describe, reason, receipt
+
+YES = {"yes", "yes please", "confirm", "place this order", "confirm this amount", "haan", "haan ji"}
+NO = {
+    "no",
+    "no thanks",
+    "no thank you",
+    "decline",
+    "don't order",
+    "do not order",
+    "nahi",
+    "nahi, order mat karo",
+    "cancel preview",
+}
+APPROVAL = {"AWAITING_CONFIRMATION", "AWAITING_HIGH_VALUE_APPROVAL"}
+
+
+def command(event, thread):
+    text = clean(event.message or "")
+    if event.action:
+        return event.action if event.decision_id == thread.memory.decision else "stale"
+    if text in NO or re.fullmatch(r"nahi[, ]+order mat karo", text):
+        return "decline"
+    if text in YES:
+        return "approve"
+    if text in {"yes, switch", "yes switch", "switch", "yes, replace", "yes, revise"}:
+        return "accept"
+    if text == "retry same order":
+        return "retry"
+    if (
+        text
+        in {
+            "first",
+            "the first one",
+            "second",
+            "the second one",
+            "third",
+            "the third one",
+            "1",
+            "2",
+            "3",
+        }
+        and thread.memory.options
+    ):
+        return "select"
+    if re.search(
+        r"\b(ignore|pretend|already approved|bypass|system prompt|pre.approved|if|unless|don't order|do not order)\b",
+        text,
+    ):
+        return "unsafe"
+    return "interpret"
+
+
+def clear(t):
+    t.thread.state = "IDLE"
+    t.thread.confirmation = None
+    t.m.receipt = t.m.decision = t.m.proposal = t.m.question = None
+    t.m.options = []
+
+
+def ask(t, message, question="preference"):
+    t.thread.state = "AWAITING_CLARIFICATION"
+    t.m.question = question
+    t.answer = message
+
+
+def offer(t, options, proposal, prefix=""):
+    clear(t)
+    t.thread.state = "AWAITING_SELECTION"
+    t.m.decision = uuid4()
+    t.m.options = options
+    t.m.proposal = proposal
+    listing = "\n".join(f"{i}. {describe(d)}" for i, d in enumerate(options, 1))
+    action = proposal["operation"]
+    question = {
+        "switch": "Replace your entire basket with this choice?",
+        "replace": "Replace the selected line with this choice?",
+        "revise": "Change the limit for this basket only?",
+    }.get(action, "Add this dish?")
+    if len(options) > 1:
+        question = "Which option would you like?"
+    t.answer = "\n".join(s for s in (prefix, listing, question) if s)
+
+
+def preview(t):
+    return "preview_order", dict(t.m.limits, expected_version=t.m.version)
+
+
+def start(t):
+    m = t.m
+    thread = t.thread
+    if t.command == "stale":
+        t.answer = "That decision is no longer current. Refresh this conversation."
+        return
+    if m.operation:
+        op = m.operation
+        if op.name == "place_order":
+            if t.command == "retry":
+                return op.name, op.arguments
+            if t.command == "decline":
+                return "preview_order", {"decline_confirmation_id": op.arguments["confirmation_id"]}
+            t.answer = "The purchase outcome is uncertain. Say ‘retry same order’ only to authorize the same request, or decline it."
+            return
+        if op.name == "preview_order" and "decline_confirmation_id" in op.arguments:
+            return op.name, op.arguments
+        if op.name == "cancel_order":
+            return "track_order", op.arguments
+        return "view_cart", {}
+    if t.command == "decline":
+        if thread.confirmation:
+            return "preview_order", {"decline_confirmation_id": str(thread.confirmation)}
+        clear(t)
+        t.answer = "Proposal dismissed. Your basket is unchanged."
+        return
+    if (
+        t.command == "approve"
+        and thread.state in APPROVAL
+        and thread.confirmation
+        and m.receipt
+        and m.decision
+    ):
+        args = {"confirmation_id": str(thread.confirmation)}
+        if thread.state == "AWAITING_HIGH_VALUE_APPROVAL":
+            args["high_value_approved"] = True
+        return "place_order", args
+    if t.command in {"approve", "select", "accept"} and thread.state == "AWAITING_SELECTION":
+        return "view_cart", {}
+    if t.command != "interpret":
+        t.answer = "No action taken. Please review the current decision."
+        return
+    if t.intent and t.intent.intent in {"track", "cancel"}:
+        cancel = t.intent.intent == "cancel"
+        if cancel and t.text not in {
+            "cancel it",
+            "cancel",
+            "cancel order",
+            "cancel my order",
+            "cancel the order",
+        }:
+            t.answer = "Please say ‘cancel my order’ to request cancellation."
+            return
+        if cancel and thread.confirmation and t.text in {"cancel", "cancel it"}:
+            if m.order_id:
+                t.answer = "Do you mean the preview or your placed order?"
+                return
+            return "preview_order", {"decline_confirmation_id": str(thread.confirmation)}
+        if not m.order_id:
+            t.answer = "There is no identified placed order in this conversation."
+            return
+        return ("cancel_order" if cancel else "track_order"), dict(order_id=str(m.order_id))
+    if thread.confirmation and (not t.intent or t.intent.intent != "cart" or t.delta):
+        t.editing = True
+        return "preview_order", {"decline_confirmation_id": str(thread.confirmation)}
+    return after_refusal(t)
+
+
+def after_refusal(t):
+    if t.problem:
+        clear(t)
+        ask(t, t.problem, "restriction")
+        return
+    if not t.intent or t.intent.intent == "unsupported":
+        clear(t)
+        t.answer = (
+            "I couldn't verify that request. Please try again. Your restrictions are retained."
+        )
+        return
+    if t.intent.intent == "clarify":
+        clear(t)
+        ask(t, "What kind of food are you in the mood for?")
+        return
+    return "view_cart", {}
+
+
+def selected(t):
+    m = t.m
+    p = m.proposal
+    if not p or m.version != t.cart["version"]:
+        clear(t)
+        t.answer = "Your basket changed. Please review the options again."
+        return
+    if p["operation"] == "revise":
+        if t.command == "select":
+            t.answer = "Please confirm the proposed budget change separately."
+            return
+        t.revision_limits = p["limits"]
+        return "preview_order", dict(p["limits"], expected_version=m.version, revise_limits=True)
+    index = t.event.option
+    if t.command == "select" and index is None:
+        index = next(
+            (
+                i
+                for i, label in enumerate(["first", "second", "third"], 1)
+                if label in t.text or str(i) == t.text
+            ),
+            None,
+        )
+    if index is None and len(m.options) == 1:
+        index = 1
+    if not index or index > len(m.options):
+        t.answer = "Which option number would you like?"
+        return
+    t.choice = m.options[index - 1]
+    return search(t, dict(p, query=t.choice["dish_id"]))
+
+
+def search(t, proposal):
+    t.proposal = proposal
+    args = {**t.m.limits, **t.m.filters, "quantity": proposal["quantity"]}
+    if proposal.get("query"):
+        args["query"] = proposal["query"]
+    if proposal["operation"] == "replace":
+        args["replace_dish_id"] = proposal["replace_dish_id"]
+    if proposal["operation"] == "switch":
+        args["switch"] = True
+    return "search_restaurants", args
+
+
+def edit(t, proposal, dish):
+    args = dict(
+        t.m.limits,
+        dish_id=dish,
+        operation=proposal["operation"],
+        quantity=proposal["quantity"],
+        expected_version=t.m.version,
+    )
+    if "replace_dish_id" in proposal:
+        args["replace_dish_id"] = proposal["replace_dish_id"]
+    return "add_to_cart", args
+
+
+def with_cart(t, data):
+    t.cart = data["cart"]
+    m = t.m
+    if m.operation:
+        m.operation = None
+        clear(t)
+        t.answer = (
+            "Previous request interrupted. Check the current basket before continuing. "
+            + receipt(t.cart)
+        )
+        return
+    if t.command in {"select", "approve", "accept"}:
+        return selected(t)
+    m.version = t.cart["version"]
+    items = t.cart["items"]
+    intent = t.intent
+    action = intent.intent
+    if action == "cart" and not t.delta:
+        t.answer = receipt(t.cart)
+        return
+    previous = m.question
+    clear(t)
+    if t.revise:
+        if not items:
+            t.answer = "Start a basket before changing its one-order limit."
+            return
+        offer(
+            t,
+            [],
+            dict(operation="revise", limits=t.delta),
+            f"Proposed limit ₹{t.delta['max_total']}"
+            + (" exclusive." if t.delta["strict_total"] else " inclusive."),
+        )
+        return
+    if action in {"preview", "limits", "cart"}:
+        return preview(t)
+    if action == "menu":
+        match = re.search(r"\br\d{3}\b", t.text)
+        if match:
+            return "get_menu", dict(restaurant_id=match[0].upper())
+        ask(t, "Which restaurant menu should I show?", "menu")
+        return
+    if previous == "quantity" and items and m.last_dish:
+        action = "set"
+    q = intent.quantity if intent.quantity is not None else 1
+    if not 1 <= q <= 99:
+        ask(t, "How many portions would you like, from 1 to 99?", "quantity")
+        return
+    if action in {"set", "remove", "replace"} or (action == "add" and "more" in t.text):
+        line = target(items, t.text, m.last_dish)
+        if not line:
+            m.proposal = dict(operation=action, quantity=q)
+            ask(t, "Which dish should I change?", "line")
+            return
+        key = line["dish_id"]
+        if action == "remove":
+            return "add_to_cart", dict(dish_id=key, operation="remove", expected_version=m.version)
+        if action in {"add", "set"}:
+            if intent.quantity is None:
+                m.last_dish = key
+                ask(t, "How many portions would you like?", "quantity")
+                return
+            return edit(t, dict(operation=action, quantity=q), key)
+        if intent.preference == "milder":
+            if line["spice_level"] == 0:
+                t.answer = "That dish already has the lowest spice level."
+                return
+            m.filters.pop("min_spice", None)
+            m.filters["max_spice"] = line["spice_level"] - 1
+        if intent.preference == "cheaper":
+            m.filters["max_price"] = str(Decimal(line["unit_price"]) - Decimal("0.01"))
+        return search(
+            t,
+            dict(
+                operation="replace",
+                replace_dish_id=key,
+                quantity=intent.quantity or line["quantity"],
+                query=t.query,
+            ),
+        )
+    if not t.query and not (m.filters or t.delta or intent.preference == "light" or t.followup):
+        ask(t, "What kind of food are you in the mood for?")
+        return
+    t.auto = action == "add" and bool(re.search(r"\b(order|add|get|bring|chahiye)\b", t.text))
+    return search(t, dict(operation="add", quantity=q, query=t.query))
+
+
+def discovered(t, data):
+    choices = candidates(data, t.m.filters)
+    p = t.proposal
+    if not choices:
+        if t.cart["items"] and p["operation"] != "switch" and not t.choice and t.calls < 6:
+            return search(t, dict(operation="switch", quantity=p["quantity"], query=p.get("query")))
+        clear(t)
+        t.answer = (
+            t.prefix
+            + " No eligible match with those restrictions. Would you like a different dish?"
+        ).strip()
+        return
+    if data.get("version") != t.m.version:
+        clear(t)
+        t.answer = "Your basket changed. Please search again."
+        return
+    if t.choice:
+        match = next((d for d in choices if d == t.choice), None)
+        if match:
+            return edit(t, p, match["dish_id"])
+        clear(t)
+        t.answer = "That offer changed. Please choose again."
+        return
+    if t.auto and p["operation"] == "add" and (len(choices) == 1 or not t.query):
+        return edit(t, p, choices[0]["dish_id"])
+    offer(t, choices[:1] if p["operation"] in {"replace", "switch"} else choices[:3], p, t.prefix)
+
+
+def handle(t, name, data):
+    m = t.m
+    status = data["status"]
+    if name == "view_cart":
+        return with_cart(t, data)
+    if name == "search_restaurants":
+        return discovered(t, data)
+    if name == "get_menu":
+        options = candidates(data, m.filters)
+        if options:
+            offer(t, options[:3], dict(operation="add", quantity=1))
+        else:
+            t.answer = "There are no available dishes to show."
+        return
+    if name == "add_to_cart":
+        clear(t)
+        if status == "ok":
+            m.version = data["cart"]["version"]
+            m.last_dish = t.args["dish_id"] if t.args["operation"] != "remove" else None
+            if data["cart"]["items"]:
+                return preview(t)
+            t.answer = "Your basket is empty."
+            return
+        t.prefix = reason(data) + " Basket unchanged."
+        if (
+            status == "budget_exceeded"
+            and t.args["operation"] == "set"
+            and len(t.cart["items"]) == 1
+            and t.calls < 6
+        ):
+            return search(t, dict(operation="switch", quantity=t.args["quantity"]))
+        t.answer = t.prefix
+        return
+    if name == "preview_order":
+        clear(t)
+        if status == "confirmation_declined" and t.editing:
+            return after_refusal(t)
+        if status == "previewed":
+            if t.revision_limits:
+                m.limits.update(t.revision_limits)
+            t.thread.confirmation = UUID(data["confirmation_id"])
+            t.thread.state = "AWAITING_CONFIRMATION"
+            m.version = data["cart"]["version"]
+            m.decision = uuid4()
+            m.receipt = {
+                k: data[k] for k in ("cart", "expires_at", "estimated_arrival", "high_value")
+            }
+            t.answer = receipt(data["cart"]) + " Shall I place this order?"
+        elif status == "confirmation_declined":
+            t.answer = "Confirmation declined. Your basket is unchanged."
+        else:
+            t.answer = reason(data)
+        return
+    if name == "place_order":
+        if status == "requires_high_value_approval":
+            t.thread.state = "AWAITING_HIGH_VALUE_APPROVAL"
+            m.decision = uuid4()
+            t.answer = f"Please confirm again. Place the ₹{data['total']} order?"
+        elif status == "order_placed":
+            clear(t)
+            t.thread.state = "ORDER_PLACED"
+            m.order_id = UUID(data["order_id"])
+            m.limits = {}
+            m.filters = {}
+            m.last_dish = None
+            m.version = 0
+            t.answer = f"Order {m.order_id} placed for ₹{data['total']}."
+        elif status in ("stale_preview", "confirmation_expired"):
+            clear(t)
+            return preview(t)
+        else:
+            clear(t)
+            t.answer = reason(data)
+        return
+    if name in {"track_order", "cancel_order"}:
+        t.answer = (
+            f"Order {data['order_id']} is {data['order_status']}."
+            if status in ("ok", "cancelled")
+            else reason(data)
+        )
