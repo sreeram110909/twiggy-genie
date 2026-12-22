@@ -14,9 +14,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from business_logic.identity import Identity
+from business_logic.orders import schedule
 from persistence.database import runtime_pool, setting
 
-from . import auth, evaluation, profiles
+from . import auth, commerce, evaluation, profiles
 from .limits import BodyLimit, Limits
 from .mcp_server import create_mcp, public_origin
 
@@ -45,6 +46,9 @@ def create_app() -> FastAPI:
     app.state.identity = identity
     app.state.limits = Limits()
     app.state.engine = engine
+    app.state.preview_ttl = setting("CONFIRMATION_TTL_SECONDS", 300, 3600)
+    app.state.max_quantity = setting("MAX_DISH_QUANTITY", 99, 999)
+    app.state.transitions = schedule()
 
     @app.middleware("http")
     async def log_request(request: Request, call_next):
@@ -66,6 +70,17 @@ def create_app() -> FastAPI:
     async def invalid(request, exc):
         # Never reflect credentials, address values or attacker-supplied field names.
         fields = {
+            "dish_id",
+            "quantity",
+            "operation",
+            "confirmation_id",
+            "max_total",
+            "strict_total",
+            "exclude_allergens",
+            "max_eta_minutes",
+            "expected_version",
+            "replace_dish_id",
+            "high_value_approved",
             "diet",
             "allergens",
             "city",
@@ -98,6 +113,11 @@ def create_app() -> FastAPI:
                    AND to_regclass('users') IS NOT NULL
                    AND to_regclass('addresses') IS NOT NULL
                    AND to_regclass('auth_tokens') IS NOT NULL
+                   AND to_regclass('carts') IS NOT NULL
+                   AND to_regclass('cart_items') IS NOT NULL
+                   AND to_regclass('confirmations') IS NOT NULL
+                   AND to_regclass('orders') IS NOT NULL
+                   AND to_regclass('order_items') IS NOT NULL
             """)
             )
         if not ready:
@@ -105,6 +125,7 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     app.include_router(auth.router)
+    app.include_router(commerce.router)
     app.include_router(profiles.router)
     app.include_router(evaluation.router)
     app.add_route("/mcp", mcp_app)
