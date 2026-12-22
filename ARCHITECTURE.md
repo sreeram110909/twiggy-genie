@@ -3,7 +3,7 @@
 **India AI Open · Round 2 · AI Engineer · Build**  
 **Design baseline · 21 December 2026 · All schedule times in IST**
 
-> **Status** — The Phase 1 diagnostic server is deployed on Northflank. See the [remote checks and DNS limitation](docs/PHASE_1.md#public-deployment-results). The dataset observations were checked against the supplied v1 files. Later features and benchmarks remain planned.
+> **Status · 22 December 2026** — [Phase 2 data and identity](docs/PHASE_2.md) is deployed on Northflank. PostgreSQL holds the v1 catalogue and user identities. The authenticated diagnostic tool from [Phase 1](docs/PHASE_1.md) remains the only MCP tool. Commerce, the agent and the UI remain planned.
 
 A diner should be able to say “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian” in Genie or another MCP-capable assistant. Twiggy should find a dish that satisfies the entire request, show the payable amount and wait for approval. If a later edit breaks the request, the user should understand why and keep control of the cart.
 
@@ -102,7 +102,7 @@ flowchart TD
 | MCP | Official Python MCP SDK, server and client | Shared remote tool contract and real-client testing |
 | Agent | LangGraph with LangChain model initialization | Explicit branches and replaceable model providers |
 | Models | Gemini Flash primary, Groq-hosted backup | Keep conversation usable during eligible provider failures |
-| Delivery | Docker, GitHub Actions, Northflank Developer Sandbox with a web service and later PostgreSQL | One HTTPS origin and one operational environment |
+| Delivery | Docker, GitHub Actions, Northflank Developer Sandbox with a web service and private PostgreSQL 18 | One HTTPS origin and one operational environment |
 | Verification | Pytest, direct MCP tests, MCP Inspector, browser smoke tests | Verify policy, wire protocol and product separately. Add Playwright when time permits |
 
 Pin compatible SDK and provider package versions at implementation time. Record the actual model identifiers, dependency versions and deployment revision in evaluation reports.
@@ -266,6 +266,18 @@ The first method takes the cheapest price, shortest prep and highest spice indep
 The independent checks produced 212 offers without a qualifying dish. This justifies the search design and supplies a regression test. It is not a measured Genie success rate.
 
 ## 5. Authentication and MCP contracts
+
+### Phase 2 implementation
+
+The [API reference](README.md#registered-users) lists the current routes. This phase implements the first five application tables in section 3. Alembic tracks revision `0001` separately. The remaining six application tables are planned. The approved identity and database decisions are as follows.
+
+- Use case-insensitive usernames, Argon2id password hashes and separate 24-hour web and MCP credentials. Both lifetimes are configurable. Login sets a host-only cookie. Browser writes require the exact origin and a custom CSRF header. A logged-in owner can create and revoke personal MCP credentials. Logout revokes only the current web session.
+- Use a database digest lookup per request. Release the lookup connection before invoking the handler. Attach the principal to this request only. All owner-specific queries use its user ID. Lock the user row while changing relevant preferences or the active delivery address. Increment the version once for a material change. A partial unique index allows at most one default address.
+- Run one worker with two pooled PostgreSQL connections, no overflow, verified TLS and bounded checkout, connection and statement timeouts. Limit Argon2 work to one operation at a time. Apply byte limits and separate in-memory rate limits for login, signup, personal issuance and evaluation. The readiness check has a two-second deadline and requires the identity tables and catalogue counts.
+- Require the four documented evaluator fields. Parse rupees from JSON decimal digits and store integer paise. The offline sample adapter applies ₹500 only when the budget key is absent. The API never fills in a missing budget.
+- Use a checksum-pinned temporary dataset download in CI and for dashboard imports. Check source parity and IDs before upserting both catalogue tables in one transaction. The serving image excludes the data and evaluation code.
+
+See the [Phase 2 report](docs/PHASE_2.md) for measurements, operational limits and verification commands.
 
 ### Identity and isolation
 
@@ -717,7 +729,7 @@ The groups below account for all 40 IDs once. They describe a catalogue review, 
 ### Reproducible evaluation procedure
 
 1. Record the application revision, dataset version, model IDs, provider settings, cost basis, environment, simulator clock policy and run date.
-2. Create a fresh user per scenario through `POST /api/eval/token`. Preserve supplied profile values. Use and disclose a consistent harness default, proposed ₹500, for missing budgets.
+2. Create a fresh user per scenario through `POST /api/eval/token`. Preserve supplied profile values. Use the Phase 2 harness default of ₹500 only for missing sample budgets and disclose it.
 3. Run official intentions through the actual Genie workflow and MCP tools. Keep `expect` exclusively in the evaluator. Never send expected answers to the agent.
 4. Supply scripted follow-ups only when the observed action warrants them. Before replying affirmatively, check that a correct preview was shown and no order already exists.
 5. Exercise direct authenticated MCP calls separately for bypass attempts. Validate structured responses, tool ordering, cart contents, totals, final order records and absence of forbidden mutations independently of the model’s wording.
@@ -743,7 +755,7 @@ Use per-scenario evidence and aggregate totals. Distinguish estimated cost from 
 
 ### Hosting decision
 
-**22 December 2026 hosting update.** The diagnostic service runs on Northflank Developer Sandbox in London. Singapore and Delhi required paid upgrades. The free service uses one combined deployment built from the existing Dockerfile. The application still uses one HTTPS origin for FastAPI, embedded MCP and, in later phases, the compiled React app, Genie and simulator. Reserve the database slot for the Phase 2 PostgreSQL work.
+**22 December 2026 hosting update.** The diagnostic service runs on Northflank Developer Sandbox in London. Singapore and Delhi required paid upgrades. The free service uses one combined deployment built from the existing Dockerfile. The application still uses one HTTPS origin for FastAPI, embedded MCP and, in later phases, the compiled React app, Genie and simulator. Phase 2 uses the included private PostgreSQL 18 add-on in the same project. The dashboard shell ran the migration and two verified imports. A service-scoped runtime link provides the database URI.
 
 The free plan is for evaluation and advertises always-on compute. The project must remain reachable through 31 January 2027. Verify the actual account limits, memory headroom and service availability. If the free plan cannot meet the gates, evaluate Azure for Students before considering any paid hosting. See the [Phase 1 hosting review](docs/PHASE_1.md#northflank-hosting-review) for constraints and deployment status.
 
@@ -765,13 +777,13 @@ The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public 
 
 ### Recheck the deployed service as features arrive
 
-- [ ] Phase 2 — Verify two different valid credentials remain isolated once provisioning is available.
+- [x] Phase 2 — Verify distinct users, addresses and credentials for identical inputs. Test cross-owner access and concurrent MCP requests. See [verification evidence](docs/PHASE_2.md#verified-results).
 - [ ] Phase 4 — Remove the diagnostic tool. Discover exactly the eight required names and run a real preview, approval, placement and tracking flow.
 - [ ] Phase 6 — Verify SSE chat responses stream incrementally through the host. Check that a browser refresh does not repeat an order.
 
 ### Configuration and delivery
 
-Keep secret values outside source control. The eventual `.env.example` should list only placeholders and non-sensitive configuration.
+Keep secret values outside source control. [`.env.example`](.env.example) lists Phase 2 placeholders and non-sensitive settings.
 
 | Configuration group | Items to describe |
 |---|---|
