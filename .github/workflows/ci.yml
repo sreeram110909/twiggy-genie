@@ -72,6 +72,11 @@ jobs:
       - name: Fetch and checksum v1 in Pytest temporary storage and test against PostgreSQL
         run: python -m pytest -q -W error --tb=short
       - run: docker build -t twiggy-genie .
+      - name: Measure LangGraph, provider initialization and authenticated MCP in the free container limit
+        run: |
+          docker run --rm -i --network host --memory=256000000 --memory-swap=256000000 --cpus=0.1 \
+            -e PUBLIC_ORIGIN=http://127.0.0.1:8000 -e DATABASE_URL -e PGSSLROOTCERT=/tmp/test.crt \
+            -v "$PGSSLROOTCERT:/tmp/test.crt:ro" twiggy-genie python - < tests/stack_probe.py
       - name: Check Docker startup, health, authentication, MCP checkout and shutdown
         shell: bash
         run: |
