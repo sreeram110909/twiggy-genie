@@ -79,3 +79,68 @@ async def transact(app):
             return await action(session, owner, **kwargs)
 
     return execute
+
+
+@pytest.fixture
+def mcp_client(app, http):
+    """Acquire a fresh evaluator identity and drive the actual Streamable HTTP endpoint."""
+    from contextlib import asynccontextmanager
+
+    import httpx
+    from jsonschema import Draft202012Validator
+    from mcp import ClientSession
+    from mcp.client.streamable_http import streamable_http_client
+
+    @asynccontextmanager
+    async def connect(*, city="Bengaluru", diet="veg", allergens=(), budget=3000, token=None):
+        if token is None:
+            profile = dict(city=city, diet=diet, allergens=list(allergens), budget=budget)
+            issued = await http.post("/api/eval/token", json=profile)
+            assert issued.status_code == 200
+            token = issued.json()["token"]
+        owner = (await app.state.identity.resolve(token, "mcp")).user_id
+        async with (
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app),
+                base_url=app.state.origin,
+                headers={"Authorization": "Bearer " + token},
+            ) as client,
+            streamable_http_client(app.state.origin + "/mcp", http_client=client) as (
+                read,
+                write,
+                _,
+            ),
+            ClientSession(read, write) as session,
+        ):
+            await session.initialize()
+            schemas = {
+                t.name: Draft202012Validator(t.outputSchema)
+                for t in (await session.list_tools()).tools
+            }
+
+            async def call(name, expected="ok", **fields):
+                response = await session.call_tool(name, fields)
+                data = response.structuredContent
+                schemas[name].validate(data)
+                if expected:
+                    assert data["status"] == expected, (name, data["status"], expected)
+                assert response.isError == (
+                    data["status"]
+                    not in {
+                        "ok",
+                        "no_match",
+                        "order_placed",
+                        "confirmation_declined",
+                        "previewed",
+                        "cancelled",
+                        "requires_high_value_approval",
+                    }
+                )
+                assert response.content and all(
+                    c.type == "text" and c.text for c in response.content
+                )
+                return data
+
+            yield call, session, owner
+
+    return connect
