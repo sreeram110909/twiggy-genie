@@ -3,7 +3,7 @@
 **India AI Open · Round 2 · AI Engineer · Build**  
 **Design baseline · 21 December 2026 · All schedule times in IST**
 
-> **Status · 23 December 2026** — [Phase 4 MCP](docs/PHASE_4.md) exposes the eight commerce tools on Northflank. Authenticated REST and MCP share [Phase 3 commerce](docs/PHASE_3.md), the [Phase 2 identities](docs/PHASE_2.md) and the existing PostgreSQL catalogue. The [Phase 1](docs/PHASE_1.md) diagnostic tool has been removed. [Phase 5](docs/PHASE_5.md) adds the chat API and streamed tool events. The React UI and official evaluation remain planned.
+> **Status · 23 December 2026** — [Phase 4 MCP](docs/PHASE_4.md) exposes the eight commerce tools on Northflank. Authenticated REST and MCP share [Phase 3 commerce](docs/PHASE_3.md), the [Phase 2 identities](docs/PHASE_2.md) and the existing PostgreSQL catalogue. The [Phase 1](docs/PHASE_1.md) diagnostic tool has been removed. [Phase 5](docs/PHASE_5.md) adds the chat API and streamed tool events. The [Phase 5.1 demo](docs/PHASE_5_1.md) and [Phase 6 React ordering workspace](docs/PHASE_6.md) are live. Official evaluation remains pending.
 
 A diner should be able to say “Order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I’m vegetarian” in Genie or another MCP-capable assistant. Twiggy should find a dish that satisfies the entire request, show the payable amount and wait for approval. If a later edit breaks the request, the user should understand why and keep control of the cart.
 
@@ -94,8 +94,8 @@ flowchart TD
 
 | Area | Choice | Reason |
 |---|---|---|
-| Web | React, TypeScript, Vite | A focused single-page ordering experience with typed server responses |
-| UI | Tailwind CSS, Lucide outline icons, Radix primitives where useful | Consistent styling, accessible controls and minimal custom widgets |
+| Web | React, TypeScript, Vite and React Router | A focused single-page ordering experience with typed server responses |
+| UI | Tailwind CSS, custom CSS, Lucide outlines and native dialogs | Consistent styling, accessible controls and minimal custom widgets |
 | Client state | TanStack Query and local React state | Cache server data, invalidate after changes and keep UI state local |
 | Backend | Python, FastAPI, Pydantic | Shared request, response and policy validation |
 | Persistence | PostgreSQL, SQLAlchemy, Psycopg, Alembic | Queryable data, versioned schema and atomic checkout |
@@ -487,7 +487,7 @@ Never hold locks while waiting for the model or a human. On an uncertain network
 - [Conversation storage](persistence/conversations.py) locks one row to claim a revision and writes the intended mutation before calling a tool. It keeps 32 event IDs, eight recent action and response entries, a decision ID distinct from the private confirmation, and the last verified receipt. There are no locks across network calls.
 - [The client](intelligence/mcp_client.py) uses the official Python SDK with HTTPX ASGI transport through the same authenticated `/mcp` route. It verifies the eight tools for every session. The private credential expires within 60 seconds and is deleted on exit. The independent public HTTPS endpoint remains available.
 - [Python routing](intelligence/decisions.py) allows at most six tool calls per turn. A lost purchase result requires a deliberate same-confirmation retry. The server can return an existing order. An uncertain edit is checked by reading the basket. See [tests and trade-offs](docs/PHASE_5.md).
-- Phase 5.1 uses Groq `openai/gpt-oss-20b` first. Gemini `gemini-3.6-flash` reached its daily ceiling. Keep it disabled until free quota and the paired comparison are verified. See [measurements and limitations](docs/PHASE_5_1.md).
+- Phase 5.1 uses Groq `openai/gpt-oss-20b` first. Gemini `gemini-3.6-flash` remains disabled. All eight matched requests failed after the daily reset. The controlled fallback also failed. See [measurements and limitations](docs/PHASE_5_1.md).
 - `POST /api/auth/demo` requires explicit eligible adult, India, synthetic data and provider processing declarations. Each consent creates a fresh passwordless synthetic owner and an expiring web grant in one transaction. A public evaluator receives only an MCP credential. Neither identity inherits another user's state. The optional private synthetic login is separate from Try Genie.
 - Natural language passes through a vocabulary mask. That filter cannot guarantee anonymity. Never supply real data. Exact commands and approvals stay local. A request hook reserves each model attempt under a short PostgreSQL lock. A fallback consumes provider capacity while a distinct event counts once against its owner. Timeouts and interrupted attempts still count. Quota failures leave deterministic operations and MCP available.
 - The repository-only [trusted runner](evaluation/genie.py) provisions a fresh evaluator against disposable PostgreSQL, then calls the same claimed turn, LangGraph and authenticated MCP. Live inference requires explicit opt-in from the local runner. There is no public bearer-to-chat exchange.
@@ -641,6 +641,10 @@ Use SSE for the application’s chat and tracking events. The external tool endp
 | Order changed | Order ID, current state, time and tracking summary |
 | Recoverable error or completion | What succeeded, what failed and the next safe action |
 
+The browser reads POST chat frames through fetch. It rechecks the stored revision and basket after each turn. Manual edits use a versioned `basket_edit` on the same endpoint. On refresh, `GET /api/chat` hides stale approvals and checks uncertain placements against the exact owner and confirmation. The agent excludes partial restaurant-name-only hits when matching a food query. The public MCP search remains broad.
+
+For active receipts, `GET /api/orders/{order_id}/events` checks the session and order owner on each read. It emits `order_changed` with ID, status and cancellation eligibility on changes. Each read releases the database connection before a three-second sleep. The stream ends at a terminal stage or after approximately five minutes. An interrupted stream falls back to a seven-second receipt read while active.
+
 Only stream events to the owning user. The trace shows actual operations and results. Exclude hidden model reasoning, raw prompts, credentials, sensitive addresses and injected text. After an SSE interruption, reload the authoritative cart, preview and order state, then resume updates. A reconnect must never repeat a purchase.
 
 ## 10. Product experience
@@ -661,7 +665,7 @@ The primary diner wants a quick, safe meal without opening several restaurant me
 | Conflict | Preserve the current valid cart. Show the proposed alternative and explain any price, time, allergen or restaurant difference |
 | Preview | Show the exact purchase and a clear approval action. Provide edit and decline controls. Above ₹2,000 show the second prompt separately |
 | Receipt and tracking | Display the persisted order ID, simulated order total, delivery summary, status and eligible cancellation action. Never imply real payment processing |
-| Mobile | Keep the same journey usable on small screens. A bottom sheet for the cart is optional polish once the core interaction works |
+| Mobile | Keep the same journey usable on small screens. A native dialog opens the basket as a bottom sheet |
 
 Represent loading, no matches, declined approval, expired preview, connection loss, provider failure and completed orders explicitly. Keep focus visible, use labelled keyboard-accessible controls, avoid colour-only warnings, and prevent rapid duplicate actions while the server responds.
 
@@ -669,22 +673,20 @@ Represent loading, no matches, declined approval, expired preview, connection lo
 
 | Element | Selection |
 |---|---|
-| Background | Warm ivory `#FAF7EF` |
-| Primary text | Charcoal `#24211B` |
-| Main action | Chilli red `#A63520` |
-| Secondary text | Stone `#605B50` |
-| Success | Curry green `#27563D` |
-| Accent | Marigold `#F6CC68`, with dark text |
-| Headings | Fraunces |
-| Body | DM Sans |
-| Devanagari fallback | Noto Sans Devanagari |
+| Background | Powder blue with peach and sage at the edges, rounded pale surfaces |
+| Primary text | Deep navy `#10152F` |
+| Main action | Orange `#FF7100` with navy lettering |
+| Secondary text | Slate `#4B5369` |
+| Link accent | Burnt orange `#B53F00` |
+| Headings and body | Local DM Sans variable with system fallback |
+| Images | Twelve credited WebP photos for matching food families and a neutral fallback |
 | Icons | Lucide outlines with text labels where needed |
 
 ### Scope order
 
 1. **Core** — Signup, login, profile, streaming chat, readable real tool calls, live cart, edits, preview, approval, tracking, error and loading states.
 2. **Differentiation** — Hinglish ordering, delivered-order preference memory, tracking pushed into chat, clear alternatives, responsive refinement.
-3. **Optional** — Voice input and output, detailed comparisons, mobile bottom sheets, extra animation, time-of-day suggestions, weather and shared group orders. Take these on only after the mandatory release passes.
+3. **Optional** — Voice input and output, detailed comparisons, extra animation, time-of-day suggestions, weather and shared group orders. Take these on only after the mandatory release passes.
 
 **Hinglish example** — “₹300 ke andar kuch spicy veg chahiye, peanuts bilkul nahi, 30 minute mein.” Preserve the budget, vegetarian constraint, peanut exclusion and ETA through a follow-up such as “do kar do.” Handle “haan, lekin less spicy” as an edit. Use the same commerce rules in every language.
 
@@ -809,8 +811,8 @@ The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public 
 - [x] Phase 3 — Applied revision `0002` through the dashboard. Verified live discovery, constrained carts, stale rejection, normal and high-value placement, retry, tracking and cancellation. See [test evidence](docs/PHASE_3.md#verified-results).
 - [x] Phase 4 — Verified the eight discovered schemas and all eight remote tools with fresh evaluator credentials. See [Phase 4 results](docs/PHASE_4.md#verified-results).
 - [x] Phase 5 — Applied additive revision `0003` through the dashboard. Verified streamed receipts, revision recovery and live fallback. The pod reached its memory cap with zero recorded OOM kills. See [chat verification](docs/PHASE_5.md#verified-results) for the scope of local, CI and live checks.
-- [ ] Phase 5.1 — Verify the [reliability changes](docs/PHASE_5_1.md). The paired Gemini benchmark and live reverse failover require free quota.
-- [ ] Phase 6 — Verify SSE chat responses stream incrementally through the host. Check that a browser refresh does not repeat an order.
+- [ ] Phase 5.1 — The [paired check](docs/PHASE_5_1.md#december-23-follow-up) ran. Successful live Gemini failover remains unverified.
+- [x] Phase 6 — Verified incremental public chat frames, order status push and browser refresh through checkout. See [evidence](docs/PHASE_6.md).
 
 ### Configuration and delivery
 

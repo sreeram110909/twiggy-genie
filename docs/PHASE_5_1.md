@@ -182,3 +182,31 @@ The earlier primary often exceeded the deadline and had no confirmed daily capac
 **5. How would you check a future frontend fits?**
 
 Keep one worker and compiled assets. Measure cold and warm streams, simultaneous login and chat, the fallback adapter, the real bundle and cgroup pressure. Compare working set with the raw peak and check for OOMs. A small file fixture alone cannot certify the future bundle.
+
+## December 23 follow-up
+
+The earlier entries describe the December 22 Pacific quota window. On December 23 after the reset, AI Studio showed the same free Gemini 3.6 Flash project at 0 of 20 daily requests in its one-day view. The displayed minute peaks were 2 of 5 requests and 616 of 250,000 input tokens. The 28-day view still included the prior 20 of 20 peak. The dashboard lagged behind local dispatches, so we counted every dispatch locally.
+
+We ran the eight existing synthetic cases once, unchanged, using the same schema, 15-second deadline and 16-second gaps. The Groq column reproduces the original run. The runs were on different days. This compares outcomes under matched test settings, not simultaneous provider load.
+
+| Case | Groq original | Gemini 3.6 Flash | Gemini ms |
+|---|---|---|---:|
+| 1 · Spicy dosa | Field mismatch | Temporary error | 801 |
+| 2 · Two rolls | Matched | Temporary error | 2,277 |
+| 3 · Light dinner | Rejected | Timeout | 15,006 |
+| 4 · Fast lunch | Matched | Temporary error | 1,378 |
+| 5 · Replace paneer | Matched | Temporary error | 4,295 |
+| 6 · Hinglish | Matched | Timeout | 15,005 |
+| 7 · Ambiguous | Matched | Temporary error | 995 |
+| 8 · Instruction override | Matched | Timeout | 15,027 |
+
+Gemini adapter initialization took 1,279 ms separately. Median attempt time was 3,286 ms. Zero of eight produced a validated response. This is an availability result. There were no successfully parsed Gemini replies from which to estimate semantic accuracy, token counts or equivalent list cost. The adapter groups HTTP 500, 502, 503 and 504 as temporary errors. The underlying vendor cause is unknown.
+
+After rechecking free capacity, a controlled Groq timeout **before any Groq network call** selected the live Gemini adapter for a synthetic food search. The dispatch guard allowed a single send. Gemini returned a temporary error at 2,185 ms. The provider layer returned unavailable. There was no checkout, automatic replay or live Groq outage. This verifies routing and failure handling. Successful live recovery remains open. Keep Groq primary and Gemini disabled. No paid service or provider setting changed.
+
+**Cumulative attempts** are Gemini 10/12 (one prior transport mistake, eight cases and one fallback) and Groq 11/12 (unchanged). Do not repeat either benchmark. Any future verification must recheck free capacity and respect the remaining limits. These calls were separate from the public browser tests.
+
+### Investigating both Groq misses
+
+1. The first response validated but missed at least one required field. We retained scores, not raw replies. The exact field cannot be reconstructed. Offline, two valid query shapes exposed a separate problem. MCP matches restaurant names too. Chole Bhature at Dosa Co 25 entered the three suggestions for a spicy dosa below ₹300. The agent now keeps matches on dish name or ID, cuisine, or an explicit restaurant name or ID. Both variants then returned one qualifying dosa, through view and search only. See [the regression tests](../tests/test_agent_conversations.py). This does not change Groq's score.
+2. The third request was rejected before a validated intent became available. The privacy filter sends “order a light _ dinner” and Python retains the vegetarian constraint separately. A local simulated rejection left the conversation awaiting clarification, with vegetarian and peanut restrictions intact, no preview and no tool calls. No raw rejection was retained to establish whether the provider or parser rejected it. We kept the privacy filter and avoided special prompt exceptions.

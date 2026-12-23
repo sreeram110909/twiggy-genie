@@ -8,7 +8,24 @@ chat API streams tool progress and verified receipts. Connect an MCP client to
 All eight [MCP tools](#mcp-tool-reference) and the authenticated [commerce
 REST API](#commerce-api) share one FastAPI service and private PostgreSQL.
 Purchases are simulated. [Genie chat](#genie-chat) uses those same tools.
-The React interface and official evaluation remain future work. There is no home page yet.
+**[Open Twiggy Genie](https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/)** in a private window.
+Choose **Try Genie** only if the consent conditions apply to you. Otherwise use
+a registered test account with sample details for guided ordering. No personal
+model key is required. The official evaluation is still pending.
+
+### Two-minute browser walkthrough
+
+1. Pick a dish on Genie. Expand the MCP activity and compare its preview with
+   the basket. The add button does not consume a language turn.
+2. Refresh. Check the same receipt, then decline it. The basket remains editable.
+   Use **Review order** for a fresh approval.
+3. Approve a simulated order. Watch it advance in chat, open Orders and
+   inspect the receipt. Cancel before preparation if desired. Sign out.
+4. In an eligible demo, use a synthetic request such as `Find spicy dosa under
+   300` to exercise live interpretation when capacity is available. Exact commands
+   and manual controls remain available during provider outages.
+
+See the [Phase 6 walkthrough, tests and limitations](docs/PHASE_6.md).
 
 Read the [Phase 5.1 reliability report](docs/PHASE_5_1.md),
 [Phase 5 implementation and evidence](docs/PHASE_5.md),
@@ -163,6 +180,15 @@ A saved address looks like the following fictional example.
 {"label":"Home","address_text":"Example building","city":"Pune","latitude":18.52,"longitude":73.8}
 ```
 
+### Browser state
+
+`GET /api/session` reports account kind, server clock, expiry, permission to create
+personal credentials, inference status, remaining turns and the next eligible time.
+The UI sends the returned marker in `X-Twiggy-Session` to reject stale tabs. The
+HttpOnly cookie authenticates the browser. A marker cannot authenticate anyone.
+`GET /api/orders?offset=0` returns up to 12 owned orders and `more`. The receipt
+uses `GET /api/orders/{order_id}`. Its sibling `/events` streams changes over SSE.
+
 ## Commerce API
 
 Use the web session from [Registered users](#registered-users). Send the exact
@@ -260,7 +286,7 @@ after local setup. See [Phase 3 evidence and limitations](docs/PHASE_3.md).
 
 ### Try Genie without a shared password
 
-This API demo is for eligible adult hackathon reviewers in India using synthetic
+This demo is for eligible adult hackathon reviewers in India using synthetic
 information only. Groq may retain requests. If Gemini is enabled, Google may
 review free-tier requests and use them to improve products. Never enter real
 personal details, credentials, payment data or health information. The server
@@ -279,8 +305,7 @@ when finished. Never share the cookie. An active login must sign out first.
 Chat defaults off locally. Set `GENIE_ENABLED=1` and supply a private Groq key
 only for approved synthetic use. `GENIE_TRY_ENABLED=0` disables guest access to
 models. The optional `GENIE_DEMO_USERNAME` is for one private synthetic login.
-Ordinary users retain deterministic chat. Gemini is off pending free capacity
-and comparison. See [.env.example](.env.example) for limits. Live interpretation
+Ordinary users retain deterministic chat. Gemini stays off after the [matched reliability check](docs/PHASE_5_1.md#december-23-follow-up). See [.env.example](.env.example) for limits. Live interpretation
 allows up to two turns per minute and four per synthetic owner per rolling day,
 subject to shared capacity. Exact commands such as `cart`, `menu R007`,
 `add D2114` and `no` use no provider quota. Independent MCP evaluation
@@ -294,14 +319,17 @@ uses only the bearer route. See the [Phase 5 walkthrough](docs/PHASE_5.md).
    verified preview. After a user decision send a new turn with `action` and
    the current `decision_id` instead of `message`. Buttons support `select`
    with a 1-based `option`, `approve`, `decline` and explicit `retry`.
-4. On HTTP 409, interruption or refresh, read the conversation again.
+4. For a manual edit send only `basket_edit` alongside the UUID and revision.
+   Include the current `expected_version` and explicit operation. Never combine
+   this input with a message or approval.
+5. On HTTP 409, interruption or refresh, read the conversation again.
    Never replay a write on reconnect. A switch or budget change only changes
    the basket proposal. A purchase needs its own decision. Above ₹2,000 the
    second approval uses a fresh decision ID.
 
 ## Local setup and checks
 
-Use Python 3.11 and a **disposable PostgreSQL 18 database named `twiggy_test`**
+Use Node 24 for the frontend build, Python 3.11 and a **disposable PostgreSQL 18 database named `twiggy_test`**
 with TLS and a certificate valid for its hostname. Never point the test
 suite at the deployed database. It modifies test rows. See
 [the CI workflow](.github/workflows/ci.yml) for a reproducible PostgreSQL 18
@@ -315,6 +343,7 @@ the local library can use `system`. The application always requests
 directly. [.env.example](.env.example) lists the options.
 
 ```sh
+(cd presentation && npm ci && npm test && npm run build)
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -331,7 +360,7 @@ python -m alembic check
 python -m persistence.seed --download
 python -m persistence.seed --download
 python -m pytest -q -W error --tb=short
-python -m uvicorn interfaces.main:create_app --factory --no-access-log
+GENIE_ENABLED=1 python -m uvicorn interfaces.main:create_app --factory --no-access-log
 ```
 
 Each seed run should report 120 restaurants and 3,000 dishes. The default test
@@ -343,6 +372,10 @@ The supplied ZIP and data stay outside Git and Docker.
 
 From another shell use `export PUBLIC_ORIGIN=http://127.0.0.1:8000` and run
 the health, token and Inspector commands without resetting the public origin.
+With Chrome installed, run `(cd presentation && npm run e2e)` in that shell
+against the disposable local stack. These browser tests use registered accounts
+and require no provider keys. Rebuild after editing the UI. The Docker build
+copies only compiled assets into the Python runtime. Phase 6 adds no migration.
 Stop Uvicorn with Ctrl+C. Clear sensitive variables with
 `unset TEST_DATABASE_URL DATABASE_URL PGSSLROOTCERT token`.
 
@@ -392,3 +425,5 @@ Phase 5.1 requires additive revision `0004`. Read the [migration and rollback st
 | 23 Dec 2026 | Codex | Rechecked the deployed Inspector flow and saved receipt. Recorded an interrupted search, verified three matching spicy dosas on a fresh request, and added a turn deadline test. Reran 259 tests and 70 single-connection checks. |
 | 23 Dec 2026 | Codex | Checked provider dashboards, staged migration 0004 through the Northflank dashboard, added isolated consent sessions, attempt accounting, a private workflow harness and constrained memory checks. Recorded benchmark failures, the alternate HTTP transport test mistake and outstanding quota checks in the Phase 5.1 report. |
 | 23 Dec 2026 | Codex | Verified 266 tests, constrained CI memory, the remote Inspector contract, isolated live demo streams and the production ledger. Left Gemini inactive after confirming the free daily cap. |
+| 23 Dec 2026 | Codex | Built and refined the React workspace against 27 supplied references, integrated session checks, basket edits, receipts and order streams, and added desktop and mobile Chrome checks. Food photos and licences are listed in presentation/src/food/credits.json. |
+| 23 Dec 2026 | Codex | Verified Northflank ordering, high-value approval, cancellation, API boundaries and memory. Ran eight matched Gemini cases and one controlled fallback, with no new Groq requests. Investigated a restaurant-name collision offline and added two regression tests. See the Phase 6 report for failures and limitations. |
