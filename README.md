@@ -13,10 +13,17 @@ Choose **Try Genie** only if the consent conditions apply to you. Otherwise use
 a registered test account with sample details for guided ordering. No personal
 model key is required. See the [official sample results](#evaluation) and [Phase 7 walkthrough](docs/PHASE_7.md).
 
+The supplied Twiggy desktop kit and mobile video guide the interface. Use the
+avatar for Profile and connections. Likes, dislikes and spice ranking affect
+Explore only until reload or sign-out. The server still enforces the saved
+profile and stricter conversation limits. No live courier location is available.
+
 ### Two-minute browser walkthrough
 
-1. Pick a dish on Genie. Expand the MCP activity and compare its preview with
-   the basket. The add button does not consume a language turn.
+1. Choose a city, diet and cart budget. Select any allergens to exclude.
+   For a mixed group, choose **Veg + non-veg**. In Explore, add an eligible dish.
+   Open Genie chat, expand the MCP activity and compare it with the cart.
+   Manual edits use no AI credits. Select **Review order**.
 2. Refresh. Check the same receipt, then decline it. The basket remains editable.
    Use **Review order** for a fresh approval.
 3. Approve a simulated order. Watch it advance in chat, open Orders and
@@ -350,8 +357,11 @@ Only after agreeing to all three conditions, send
 `{"eligible_adult_in_india":true,"synthetic_only":true,"accept_provider_processing":true}`.
 Use a fresh cookie jar, the exact service origin in `Origin`, and `X-Twiggy-CSRF: 1`.
 A 204 response sets a private 30-minute session cookie. Keep that cookie for
-chat. Every fresh demo has a separate synthetic Bengaluru profile, vegetarian
-diet, peanut exclusion and ₹500 budget. Sign out via `POST /api/auth/logout`
+chat. The web form also sends a nested `setup` object with `diet`, `allergens`,
+`budget` in rupees, `city`, `latitude` and `longitude` from a sample location.
+The fields start blank. The server creates the profile and session atomically.
+Legacy clients omitting `setup` retain the original synthetic Bengaluru profile,
+vegetarian diet, peanut exclusion and ₹500 budget. Sign out via `POST /api/auth/logout`
 when finished. Never share the cookie. An active login must sign out first.
 
 Chat defaults off locally. Set `GENIE_ENABLED=1` and supply a private Groq key
@@ -480,3 +490,4 @@ Phase 5.1 requires additive revision `0004`. Read the [migration and rollback st
 | 23 Dec 2026 | Codex | Built and refined the React workspace against 27 supplied references, integrated session checks, basket edits, receipts and order streams, and added desktop and mobile Chrome checks. Food photos and licences are listed in presentation/src/food/credits.json. |
 | 23 Dec 2026 | Codex | Verified Northflank ordering, high-value approval, cancellation, API boundaries and memory. Ran eight matched Gemini cases and one controlled fallback, with no new Groq requests. Investigated a restaurant-name collision offline and added two regression tests. See the Phase 6 report for failures and limitations. |
 | 23 Dec 2026 | Codex | Built the private v1 scorer and targeted checks, preserved the failed baseline and separate supplement, corrected meal ranking, added delivery-based recall and Hinglish edits. Verified CI, the public tools, isolated browser journeys and SSE. [Results and open Groq failures](docs/PHASE_7.md). |
+| 23 Dec 2026 | Codex | Integrated the supplied Twiggy design kit, explicit signup and demo choices, session-only Explore ranking, live cart and approval dialog. Tested PostgreSQL, mobile decline, saved preferences, mixed carts, high-value approval, cancellation and SSE recovery. |

@@ -651,7 +651,7 @@ Only stream events to the owning user. The trace shows actual operations and res
 
 ### Design goal
 
-The primary diner wants a quick, safe meal without opening several restaurant menus. Make the product feel like ordering food. Keep the answer, current receipt and next decision easy to find. Use restrained typography, warm surfaces and clear food information. Avoid emoji, robot avatars, glowing effects and generic AI gradients.
+The primary diner wants a quick, safe meal without opening several restaurant menus. Make the product feel like ordering food. Keep the answer, current receipt and next decision easy to find. Use the supplied chef, restrained motion and clear food information. Keep data and decisions on the existing service. The latest Twiggy kit supersedes the initial visual direction.
 
 ### Screen hierarchy
 
@@ -659,7 +659,7 @@ The primary diner wants a quick, safe meal without opening several restaurant me
 |---|---|
 | First visit | Offer a clear way to try Genie, create an account or sign in. Explain demo behaviour if a demo account is enabled |
 | Profile | Edit delivery address, diet, allergies and default budget. Make current restrictions visible and correctable |
-| Desktop chat | Roughly 65% chat and 35% receipt. Keep a sticky composer, concise replies and an expandable activity trace |
+| Desktop chat | Flexible chat column and a 340–432px cart on wide screens. Keep a sticky composer, concise replies and an expandable activity trace |
 | Discovery | Show dish, restaurant, price, quantity, ETA, spice and relevant dietary details. Where useful, distinguish best match, fastest and best value |
 | Live cart | Server-backed quantities, line totals, budget, total, ETA and blocking issues. Let the user edit without losing context |
 | Conflict | Preserve the current valid cart. Show the proposed alternative and explain any price, time, allergen or restaurant difference |
@@ -673,14 +673,18 @@ Represent loading, no matches, declined approval, expired preview, connection lo
 
 | Element | Selection |
 |---|---|
-| Background | Powder blue with peach and sage at the edges, rounded pale surfaces |
-| Primary text | Deep navy `#10152F` |
-| Main action | Orange `#FF7100` with navy lettering |
-| Secondary text | Slate `#4B5369` |
-| Link accent | Burnt orange `#B53F00` |
-| Headings and body | Local DM Sans variable with system fallback |
-| Images | Twelve credited WebP photos for matching food families and a neutral fallback |
-| Icons | Lucide outlines with text labels where needed |
+| Background | Pale sage `#DFE2DF`, translucent rounded controls and warm-white cards |
+| Text and primary navigation | Ink `#171A10`, muted `#585E55`, lemon `#F8FF60` actions |
+| Feedback | Lilac `#CECAEE` for information and sage for budget feedback |
+| Headings and body | Local Poppins and DM Sans from the supplied kit |
+| Images | Supplied animated chef, representative food photography for matching families and a neutral fallback |
+| Icons | Lucide outlines, supplied bowl mark and labelled controls |
+
+New browser users choose diet, location and total budget before ordering.
+Demo setup extends the original consent request with optional typed profile fields.
+No schema migration is needed. Likes, dislikes and spice sort eligible Explore
+results in memory while the authenticated workspace is mounted. Only the existing
+profile fields persist. The server checks every change and issues approval IDs.
 
 ### Scope order
 
