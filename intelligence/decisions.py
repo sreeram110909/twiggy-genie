@@ -372,8 +372,8 @@ def with_cart(t, data):
 
 
 def discovered(t, data):
-    choices = candidates(data, t.m.filters)
     p = t.proposal
+    choices = candidates(data, t.m.filters, p.get("query"))
     if not choices:
         if t.cart["items"] and p["operation"] != "switch" and not t.choice and t.calls < 6:
             return search(t, dict(operation="switch", quantity=p["quantity"], query=p.get("query")))

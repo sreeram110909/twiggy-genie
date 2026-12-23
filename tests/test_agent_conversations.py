@@ -184,3 +184,21 @@ async def test_spice_is_a_filter_not_part_of_the_name(chat, app, query):
         "dosa" in d["name"].casefold() and d["spice_level"] >= 4 for d in result["options"]
     )
     assert chat.tools() == ["view_cart", "search_restaurants"]
+
+
+@pytest.mark.parametrize("query", ["dosa", "spicy dosa"])
+async def test_food_search_excludes_restaurant_name_only_matches(chat, app, query):
+    from intelligence.resolver import simple
+
+    async def interpret(*args):
+        return simple("search", query, preference="spicy")
+
+    app.state.providers.interpret = interpret
+    result = await chat.send("find spicy dosa under 300")
+    assert result["options"] and all(
+        "dosa" in dish["name"].casefold()
+        and dish["spice_level"] >= 4
+        and Decimal(dish["basket_total"]) < 300
+        for dish in result["options"]
+    )
+    assert chat.tools() == ["view_cart", "search_restaurants"]

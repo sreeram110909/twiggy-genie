@@ -221,13 +221,27 @@ def target(items, text, last=None):
         return next((i for i in items if i["dish_id"] == last), None)
 
 
-def candidates(result, filters):
+def candidates(result, filters, query=None):
     """Preserve existing MCP rank. Never include blocked menu rows."""
+    term = (query or "").strip().casefold()
     choices = []
     for restaurant in result.get("restaurants", []):
         if not restaurant["is_open"]:
             continue
+        # MCP also matches partial restaurant names. A food request must not
+        # pick an unrelated dish merely because its restaurant contains the word.
+        whole_menu = (
+            not term
+            or term in (restaurant["name"].casefold(), restaurant["restaurant_id"].casefold())
+            or term in restaurant["cuisine"].casefold()
+        )
         for d in restaurant["dishes"]:
+            if (
+                not whole_menu
+                and term != d["dish_id"].casefold()
+                and term not in d["name"].casefold()
+            ):
+                continue
             if d["issue"] or not filters.get("min_spice", 0) <= d["spice_level"] <= filters.get(
                 "max_spice", 5
             ):
