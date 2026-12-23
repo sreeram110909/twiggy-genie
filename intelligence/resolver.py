@@ -69,17 +69,46 @@ def craving(text):
     )
 
 
-def checkout_request(text):
-    """Recognize explicit selection requests. A model cannot set this permission."""
+def order_body(text):
+    """Separate checkout wording from the food request without removing constraints."""
     match = re.fullmatch(
         r"(?:(?:can|could|would) you )?(?:please )?(?:order|add|get me|bring me) (.+?)"
         r"((?:[,.]? (?:please|anything is fine|you (?:choose|pick)|pick for me|"
         r"don['’]?t ask(?: me)? anything|(?:just )?(?:directly )?go to (?:the )?"
         r"(?:payment(?: page)?|checkout))){0,4})", text
     )
-    if not match:
+    return match.groups() if match else ("", "")
+
+
+def combined_order(text):
+    """Keep a list of requested foods together for one read-only availability check."""
+    body, _ = order_body(text)
+    if not body or re.search(r"\b(?:if|unless|instead|except|or|cancel|confirm|replace|remove)\b", body):
+        return ()
+    parts = re.split(r"\s*(?:,(?!\d)|\b(?:and|aur|plus|along with)\b)\s*", body)
+    if len(parts) < 2:
+        return ()
+    terms = []
+    for part in parts:
+        # Comma-separated restrictions describe the order, not extra dishes.
+        if re.match(r"^(?:no |without |exclude |avoid |allergic |i am |i'm |bina )", part):
+            continue
+        if re.fullmatch(r"(?:veg(?:etarian)?|non[ -]?veg(?:etarian)?|jain|eggetarian)", part):
+            continue
+        part = re.sub(r"^(?:also |that |one |a |an |something )+", "", part)
+        part = re.sub(r"\b(?:under|below|up to|at most|within) .*", "", part).strip()
+        if part and not re.fullmatch(r"(?:it )?(?:(?:must|should) )?(?:come|arrive|be delivered)|also", part):
+            terms.append(part)
+    if len(terms) == 2 and terms[-1] in {"spicy", "mild", "light"}:
+        return ()
+    return tuple(terms) if len(terms) >= 2 else ()
+
+
+def checkout_request(text):
+    """Recognize explicit selection requests. A model cannot set this permission."""
+    body, suffix = order_body(text)
+    if not body:
         return None
-    body, suffix = match.groups()
     if re.search(r"\b(?:if|unless|except|instead|without|avoid|confirm|cancel|not|don't|from|or|and)\b", body):
         return None
     # Reuse the same category semantics for browsing and checkout.
@@ -87,7 +116,7 @@ def checkout_request(text):
         return simple("add")
     if suffix.strip(" ,.") in {"", "please"}:
         return None
-    literal = recovery_search(re.sub(r"^(?:spicy|light) ", "", body))
+    literal = recovery_search(re.sub(r"^(?:something )?(?:spicy |light )?", "", body))
     if literal:
         return simple("add", literal.query, literal.quantity)
 
@@ -152,6 +181,7 @@ def deterministic(text):
 
 def recovery_search(text):
     """Parse only a complete literal browse request. No edits, pronouns or guessing."""
+    text = re.sub(r"^((?:(?:i need|i want|show me|find me|order|add) )?)something ", r"\1", text)
     known = "|".join(ALLERGIES.values())
     # Strip only a complete recognized exclusion. Its binding limit is already saved.
     text = re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|up to|at most) |$)", "", text)
@@ -346,7 +376,7 @@ def food_query(query):
     return re.sub(r" (?:food|dishes|meal)$", "", query)
 
 
-def candidates(result, filters, query=None, *, alternative_for=None, category=None, fast=False, taste=None):
+def candidates(result, filters, query=None, *, alternative_for=None, category=None, fast=False, taste=None, limit=5):
     """Preserve existing MCP rank. Never include blocked menu rows."""
     term = (query or "").strip().casefold()
     choices = []
@@ -406,4 +436,4 @@ def candidates(result, filters, query=None, *, alternative_for=None, category=No
         choices.sort(key=lambda d: d["basket_eta_minutes"])
     if alternative_for:
         choices = similar(alternative_for, choices)
-    return choices[:5]
+    return choices[:limit]

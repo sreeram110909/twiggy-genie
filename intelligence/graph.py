@@ -18,6 +18,7 @@ from .resolver import (
     NUT_QUESTION,
     checkout_request,
     clean,
+    combined_order,
     constraints,
     deterministic,
     food_query,
@@ -58,6 +59,7 @@ class Turn:
     recovery: bool = False
     auto: bool = False
     delegated: bool = False
+    requested_foods: tuple[str, ...] = ()
     prefix: str = ""
     answer: str = ""
     next_call: tuple | None = None
@@ -105,9 +107,12 @@ async def understand(state: Flow):
         return state
     if not t.problem:
         t.delta, t.problem = constraints(t.text)
+        t.requested_foods = combined_order(t.text)
         t.intent = checkout_request(t.text)
         t.delegated = t.intent is not None
-        if not t.intent:
+        if t.requested_foods:
+            t.intent = simple("search")
+        elif not t.intent:
             t.intent = deterministic(t.text)
     prior_allergy = t.m.unresolved_allergy
     if t.problem in (ALLERGY_QUESTION, NUT_QUESTION):
@@ -197,6 +202,9 @@ def resolve(state: Flow):
     m = t.m
     t.followup = m.question is not None
     i = t.intent
+    if t.requested_foods:
+        # A modifier for one dish must not silently filter every other item.
+        return state
     if re.search(r"\bspicy\b", t.text) and "less spicy" not in t.text and "kam spicy" not in t.text:
         m.filters.pop("max_spice", None)
         m.filters["min_spice"] = 4

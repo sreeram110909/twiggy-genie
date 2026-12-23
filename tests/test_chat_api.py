@@ -285,3 +285,40 @@ async def test_simple_spice_order_bypasses_inference_even_with_consent(chat):
     result = await chat.send("order something spicy under 300", ai_consent=True)
     assert result["preview"] and result["filters"]["min_spice"] == 4
     assert not chat.events[-1]["usage"] and not result["order_id"]
+
+
+@pytest.mark.parametrize("term", ["sour", "soupe", "unlistedflavour"])
+async def test_unknown_craving_checks_menu_without_substitution(chat, term):
+    result = await chat.send(
+        f"order something {term} under 500 dont ask anything just directly go to payment page anything is fine",
+        ai_consent=False,
+    )
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert "Nothing was added" in result["messages"][-1]["text"]
+    assert result["limits"]["max_total"] == "500" and result["limits"]["strict_total"]
+    assert not result["preview"] and not chat.events[-1]["usage"]
+
+
+async def test_incomplete_combination_keeps_eta_without_partial_add(chat):
+    result = await chat.send(
+        "order something sweet and hot and spicy and also along with that one chicken kathi roll "
+        "and chicken biryani and it must come under 45 mins and dont ask anything just directly "
+        "go to payment page anything is fine", ai_consent=False,
+    )
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert result["limits"]["max_eta_minutes"] == 44 and "max_total" not in result["limits"]
+    assert "Nothing was added" in result["messages"][-1]["text"]
+    assert "min_spice" not in result["filters"] and not result["preview"]
+
+
+async def test_delegated_something_matches_named_dish(chat):
+    result = await chat.send("order something paneer under 600, you choose", ai_consent=False)
+    assert "paneer" in result["preview"]["cart"]["items"][0]["name"].casefold()
+    assert "place_order" not in chat.tools()
+
+
+async def test_combination_reports_matching_menu_without_partial_write(chat):
+    result = await chat.send("order masala dosa and idli sambar under 1500", ai_consent=False)
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert "individual matches for each item" in result["messages"][-1]["text"]
+    assert not result["preview"] and not result["order_id"]

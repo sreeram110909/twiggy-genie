@@ -319,6 +319,8 @@ def with_cart(t, data):
         return search(t, dict(m.proposal, quantity=intent.quantity, query=m.options[0]["dish_id"]))
     previous = m.question
     clear(t)
+    if t.requested_foods:
+        return search(t, dict(operation="add", quantity=1))
     if t.usual_dish:
         if items:
             ask(t, "Your basket already has items. Would you like to review it first?")
@@ -423,7 +425,32 @@ def discovered(t, data):
         category=p.get("category"),
         fast=p.get("fast"),
         taste=t.taste,
+        limit=None if t.requested_foods else 5,
     )
+    if t.requested_foods:
+        clear(t)
+        if data["status"] not in {"ok", "no_match"}:
+            t.answer = reason(data)
+            return
+        # Search results price each addition separately, never the combined order.
+        common = {d["restaurant_id"] for d in choices}
+        found = []
+        for term in t.requested_foods[:8]:
+            pattern = re.compile(rf"\b{re.escape(term)}s?\b", re.I)
+            matches = [d for d in choices if pattern.search(d["name"])]
+            common.intersection_update(d["restaurant_id"] for d in matches)
+            if matches:
+                found.append(matches[0]["name"])
+        if common and len(t.requested_foods) <= 8:
+            restaurant = next(d["restaurant"] for d in choices if d["restaurant_id"] in common)
+            t.answer = (f"{restaurant} has individual matches for each item. Add them one at a time in Explore "
+                        "to check the combined total and delivery time. Your basket is unchanged.")
+        else:
+            available = "Individual matches: " + ", ".join(dict.fromkeys(found)) + ". " if found else ""
+            t.answer = (available + "I couldn’t verify the full combination at one restaurant under your limits. "
+                        "Menus list spice levels, but not every flavour or serving temperature. "
+                        "Nothing was added. You can build the basket in Explore.")
+        return
     if t.recovery or (t.delegated and t.query):
         cuisines = {r["restaurant_id"]: r["cuisine"].casefold() for r in data.get("restaurants", [])}
         stem = t.args["query"]
@@ -432,7 +459,8 @@ def discovered(t, data):
                    or t.query == cuisines[d["restaurant_id"]]]
         if not choices and data["status"] == "no_match":
             clear(t)
-            t.answer = reason(data) + " Would you like a different dish?"
+            t.answer = (reason(data) + " I can check menu names and spice levels, but not every flavour. "
+                        "Nothing was added. Try a dish name or browse Explore.")
             return
         if not choices:
             clear(t)
