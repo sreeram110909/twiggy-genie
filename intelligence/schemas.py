@@ -20,6 +20,7 @@ class Strict(BaseModel):
 
 
 class Intent(Strict):
+    model_config = ConfigDict(strict=True)
     intent: Literal[
         "search",
         "menu",

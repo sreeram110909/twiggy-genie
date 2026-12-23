@@ -164,12 +164,27 @@ class Providers:
             stat.update(input=usage.get("input_tokens"), output=usage.get("output_tokens"))
             parsed = reply["parsed"]
             if not isinstance(parsed, Intent) or reply.get("parsing_error"):
+                stat["stage"] = "parse"
                 raise ValueError("Invalid interpretation")
             stat["result"] = "ok"
             return parsed
         except Exception as exc:
             kind = denial or failure(exc)
             stat["result"] = kind
+            if not denial:
+                status = getattr(exc, "status_code", None)
+                if isinstance(status, int) and 400 <= status < 600:
+                    stat.update(stage="http", status=status)
+                    # Groq may echo the entire generation. Never retain arbitrary strings.
+                    body = getattr(exc, "body", None)
+                    if isinstance(body, dict):
+                        error = body.get("error", body)
+                        if isinstance(error, dict):
+                            code = error.get("code")
+                            if code in ("json_validate_failed", "invalid_request_error", "context_length_exceeded", "model_not_found"):
+                                stat["code"] = code
+                            stat["failed_generation"] = "failed_generation" in error
+                stat.setdefault("stage", "transport" if sent else "setup")
             if kind == "rate_limit":
                 headers = getattr(getattr(exc, "response", None), "headers", {})
                 delay = headers.get("retry-after", "")

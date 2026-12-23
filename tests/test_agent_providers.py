@@ -69,3 +69,41 @@ async def test_grouped_contacts_are_not_sent():
     clean = sanitized("find dosa for 111-222-3333 at test@paneer.in https://private.invalid/456")
     assert "dosa" in clean
     assert not any(value in clean for value in ("111", "222", "3333", "paneer", "456"))
+
+
+async def test_groq_wire_and_redacted_error(monkeypatch):
+    import httpx
+    import json
+
+    seen = []
+
+    async def reject(self, request):
+        seen.append(json.loads(request.content))
+        return httpx.Response(400, json={"error": {
+            "code": "json_validate_failed", "failed_generation": "DO_NOT_LOG",
+            "message": "DO_NOT_LOG",
+        }})
+
+    monkeypatch.setenv("GROQ_API_KEY", "offline-test")
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", reject)
+    p = Providers().for_event(AsyncMock())
+    p.order = ("groq",)
+    p.budget.reserve.return_value = None
+    stats = []
+    with pytest.raises(Unavailable):
+        await p.interpret("show a dosa", "IDLE", stats)
+    (request,) = seen
+    schema = request["response_format"]["json_schema"]
+    assert schema["strict"] and not schema["schema"]["additionalProperties"]
+    assert set(schema["schema"]["required"]) == set(schema["schema"]["properties"])
+    assert not request["stream"] and not request.get("tools")
+    assert request["reasoning_format"] != "raw"
+    assert stats[0]["status"] == 400 and stats[0]["code"] == "json_validate_failed"
+    assert stats[0]["failed_generation"] and "DO_NOT_LOG" not in str(stats)
+
+
+@pytest.mark.parametrize("quantity", ["2", True, 1.5])
+async def test_strict_model_quantity(quantity):
+    from intelligence.schemas import Intent
+    with pytest.raises(ValueError):
+        Intent.model_validate(dict(simple("add").model_dump(), quantity=quantity))
