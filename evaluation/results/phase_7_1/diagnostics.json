@@ -1,0 +1,190 @@
+[
+  {
+    "index": 0,
+    "text": "Could you find three portions of egg fried rice for lunch?",
+    "prompt_sha": "61d85746989cc6d98be3009cd9d8abbba4fd29a1c986c4fc17346a55c942d7fe",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "input": 558,
+        "output": 61,
+        "result": "ok",
+        "ms": 1058
+      }
+    ],
+    "status": 200,
+    "remaining": 34,
+    "intent": {
+      "intent": "add",
+      "query": "egg fried rice",
+      "reference": null,
+      "quantity": 3,
+      "preference": "none",
+      "language": "en"
+    }
+  },
+  {
+    "index": 1,
+    "text": "Could you find three portions of egg fried rice for lunch?",
+    "prompt_sha": "ae16c58a7ec69a5b00b546234933f4d0d9e4eeb3a2a16d35a59eda0cd8f99b7d",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "input": 542,
+        "output": 149,
+        "result": "ok",
+        "ms": 777
+      }
+    ],
+    "status": 200,
+    "remaining": 33,
+    "intent": {
+      "intent": "search",
+      "query": "egg fried rice",
+      "reference": null,
+      "quantity": 3,
+      "preference": "none",
+      "language": "en"
+    }
+  },
+  {
+    "index": 2,
+    "text": "show me a light dinner under 410",
+    "prompt_sha": "61d85746989cc6d98be3009cd9d8abbba4fd29a1c986c4fc17346a55c942d7fe",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "input": 555,
+        "output": 89,
+        "result": "ok",
+        "ms": 1178
+      }
+    ],
+    "status": 200,
+    "remaining": 32,
+    "intent": {
+      "intent": "search",
+      "query": null,
+      "reference": null,
+      "quantity": null,
+      "preference": "light",
+      "language": "en"
+    }
+  },
+  {
+    "index": 3,
+    "text": "show me a light dinner under 410",
+    "prompt_sha": "ae16c58a7ec69a5b00b546234933f4d0d9e4eeb3a2a16d35a59eda0cd8f99b7d",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "input": 539,
+        "output": 100,
+        "result": "ok",
+        "ms": 751
+      }
+    ],
+    "status": 200,
+    "remaining": 31,
+    "intent": {
+      "intent": "search",
+      "query": null,
+      "reference": null,
+      "quantity": null,
+      "preference": "light",
+      "language": "en"
+    }
+  },
+  {
+    "index": 4,
+    "text": "mujhe do masala dosa chahiye",
+    "prompt_sha": "61d85746989cc6d98be3009cd9d8abbba4fd29a1c986c4fc17346a55c942d7fe",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "result": "rejected",
+        "stage": "http",
+        "status": 400,
+        "failed_generation": true,
+        "ms": 514
+      }
+    ],
+    "status": 400,
+    "remaining": 30
+  },
+  {
+    "index": 5,
+    "text": "mujhe do masala dosa chahiye",
+    "prompt_sha": "ae16c58a7ec69a5b00b546234933f4d0d9e4eeb3a2a16d35a59eda0cd8f99b7d",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "input": 540,
+        "output": 69,
+        "result": "ok",
+        "ms": 1082
+      }
+    ],
+    "status": 200,
+    "remaining": 29,
+    "intent": {
+      "intent": "search",
+      "query": "masala dosa",
+      "reference": null,
+      "quantity": 2,
+      "preference": "none",
+      "language": "hi"
+    }
+  },
+  {
+    "index": 6,
+    "text": "find chinese food without soy under 450",
+    "prompt_sha": "61d85746989cc6d98be3009cd9d8abbba4fd29a1c986c4fc17346a55c942d7fe",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "result": "timeout",
+        "stage": "transport",
+        "ms": 664
+      }
+    ],
+    "status": 400,
+    "remaining": 28,
+    "probe_error": "Transport hook inspected an unread response stream. HTTP 400 was recorded first. Ignore adapter timeout classification for this probe."
+  },
+  {
+    "index": 7,
+    "text": "find chinese food without soy under 450",
+    "prompt_sha": "ae16c58a7ec69a5b00b546234933f4d0d9e4eeb3a2a16d35a59eda0cd8f99b7d",
+    "usage": [
+      {
+        "provider": "groq",
+        "model": "openai/gpt-oss-20b",
+        "fallback": false,
+        "result": "rejected",
+        "stage": "http",
+        "status": 400,
+        "code": "json_validate_failed",
+        "failed_generation": true,
+        "ms": 1194
+      }
+    ],
+    "status": 400,
+    "remaining": 27,
+    "format": "unparseable"
+  }
+]
