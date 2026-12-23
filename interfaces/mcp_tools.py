@@ -3,6 +3,7 @@
 import json
 from decimal import Decimal
 
+from pydantic import Field, model_validator
 from mcp.types import CallToolResult, TextContent, Tool
 
 from business_logic import cart, catalogue, checkout, orders
@@ -11,6 +12,8 @@ from persistence.models import DIETS
 from .commerce_schemas import (
     BasketResult,
     Discovery,
+    DishId,
+    Quantity,
     Edit,
     MenuInput,
     OrderInput,
@@ -20,6 +23,24 @@ from .commerce_schemas import (
     Search,
 )
 from .schemas import Input
+
+
+class CartAddition(Edit):
+    """Only MCP supports a versioned, all-or-nothing set of extra additions."""
+    additional_dish_ids: list[DishId] | None = Field(None, min_length=1, max_length=7)
+    additional_quantities: list[Quantity] | None = Field(None, min_length=1, max_length=7)
+
+    @model_validator(mode="after")
+    def validate_batch(self):
+        ids, quantities = self.additional_dish_ids, self.additional_quantities
+        if ids is None and quantities is None:
+            return self
+        if (not ids or not quantities or len(ids) != len(quantities)
+                or len(set([self.dish_id, *ids])) != len(ids) + 1
+                or self.operation != "add" or self.expected_version is None or self.revise_limits):
+            raise ValueError("Supply distinct paired additions and the current cart version")
+        return self
+
 
 TOOLS = {
     "search_restaurants": (
@@ -36,9 +57,11 @@ TOOLS = {
         "A closed restaurant cannot take orders.",
     ),
     "add_to_cart": (
-        Edit,
+        CartAddition,
         BasketResult,
         "Add portions, set quantity, remove a line, replace a line or switch the whole basket. "
+        "For one atomic add, pair additional_dish_ids with additional_quantities in order. "
+        "Use distinct dishes, expected_version and no limit revisions. "
         "Forward purchase constraints even if already used in search. Omitted limits persist. "
         "Use expected_version. Switching or revising limits requires consent and the version.",
     ),
@@ -96,6 +119,8 @@ def definitions(maximum):
                 field["enum"] = list(DIETS)
             if key == "quantity":
                 field["maximum"] = maximum
+            if key == "additional_quantities":
+                field["items"]["maximum"] = maximum
             if key == "strict_total":
                 field.pop("default", None)
                 field["description"] = (
@@ -124,6 +149,8 @@ def arguments(name, values, maximum):
             raise ValueError("Expected numeric rating")
     form = TOOLS[name][0].model_validate(values)
     if getattr(form, "quantity", 1) > maximum:
+        raise ValueError("Quantity exceeds limit")
+    if isinstance(form, CartAddition) and any(q > maximum for q in form.additional_quantities or []):
         raise ValueError("Quantity exceeds limit")
     return form
 
@@ -160,6 +187,7 @@ async def execute(db, owner, state, name, form):
             db,
             owner,
             dish_id=form.dish_id,
+            additions=dict(zip(form.additional_dish_ids or [], form.additional_quantities or [], strict=True)),
             quantity=form.quantity,
             operation=form.operation,
             replace_dish_id=form.replace_dish_id,

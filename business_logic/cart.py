@@ -57,7 +57,7 @@ async def load(db, owner, *, write=False, extra=None):
     dishes, restaurants = {}, {}
     ids = set(lines)
     if extra:
-        ids.add(extra)
+        ids.update(extra)
     if ids:
         stmt = select(Dish, Restaurant).join(Restaurant).where(Dish.id.in_(ids)).order_by(Dish.id)
         for dish, r in await db.execute(stmt.with_for_update(read=True) if write else stmt):
@@ -162,6 +162,7 @@ async def edit(
     owner,
     *,
     dish_id,
+    additions=None,
     quantity=1,
     operation="add",
     replace_dish_id=None,
@@ -170,12 +171,15 @@ async def edit(
     revise_limits=False,
     max_quantity=99,
 ):
-    basket = await load(db, owner, write=True, extra=dish_id)
+    additions = additions or {}
+    if additions and (operation != "add" or revise_limits or dish_id in additions or expected_version is None):
+        return dict(status="invalid_operation")
+    basket = await load(db, owner, write=True, extra=[dish_id, *additions])
     if expected_version is not None and expected_version != basket.version:
         return dict(status="stale_cart", version=basket.version)
     if not basket.address:
         return dict(status="address_required")
-    if dish_id not in basket.dishes:
+    if dish_id not in basket.dishes or not additions.keys() <= basket.dishes.keys():
         return dict(status="dish_not_found")
     if (operation == "switch" or revise_limits) and expected_version is None:
         return dict(status="version_required")
@@ -203,6 +207,11 @@ async def edit(
         if new > max_quantity:
             return dict(status="invalid_quantity")
         quantities[dish_id] = new
+        for key, count in additions.items():
+            previous = quantities.get(key, 0)
+            if type(count) is not int or not 1 <= count <= max_quantity - previous:
+                return dict(status="invalid_quantity")
+            quantities[key] = previous + count
 
     limits = limits_for(basket.user, basket.saved, requested or {}, revise_limits)
     receipt, _, _ = quote(basket, quantities, limits)

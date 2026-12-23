@@ -205,3 +205,33 @@ async def test_malformed_request_is_sanitized(http):
         response = await http.post("/mcp", headers=headers, json=payload)
         assert "private-marker" not in response.text
         assert "error" in response.json()
+
+
+async def test_atomic_additions(mcp_client):
+    import asyncio
+
+    async with mcp_client(diet="nonveg", allergens=["peanut"]) as (call, _, _):
+        batch = dict(dish_id="D0001", additional_dish_ids=["D0005"],
+                     additional_quantities=[2], expected_version=0)
+        before = await call("view_cart")
+        for extra, status in [
+            (dict(additional_quantities=[]), "invalid_arguments"),
+            (dict(additional_quantities=[True]), "invalid_arguments"),
+            (dict(additional_quantities=[1, 2]), "invalid_arguments"),
+            (dict(additional_dish_ids=["D0001"]), "invalid_arguments"),
+            (dict(operation="switch"), "invalid_arguments"),
+            (dict(additional_dish_ids=["D0026"]), "restaurant_mismatch"),
+            (dict(additional_dish_ids=["D0010"]), "allergen_conflict"),
+            (dict(max_total=915, strict_total=True), "budget_exceeded"),
+            (dict(max_eta_minutes=1), "eta_exceeded"),
+        ]:
+            await call("add_to_cart", status, **(batch | extra))
+            assert await call("view_cart") == before
+        results = await asyncio.gather(*(call("add_to_cart", None, **batch) for _ in range(2)))
+        assert sorted(r["status"] for r in results) == ["ok", "stale_cart"]
+        cart = (await call("view_cart"))["cart"]
+        assert cart["version"] == 1 and cart["total"] == "915.00"
+        assert [i["quantity"] for i in cart["items"]] == [1, 2]
+        await call("add_to_cart", "invalid_quantity", **(batch | dict(
+            expected_version=1, additional_quantities=[99])))
+        assert (await call("view_cart"))["cart"] == cart
