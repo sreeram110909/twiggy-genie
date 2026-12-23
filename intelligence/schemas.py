@@ -56,6 +56,7 @@ class Operation(Strict):
 
 
 class SearchContext(Strict):
+    foods: list[str] = Field(default_factory=list, max_length=8)
     query: str | None
     category: str | None
     quantity: int = Field(ge=1, le=99)

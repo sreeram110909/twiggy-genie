@@ -347,6 +347,9 @@ def with_cart(t, data):
         return
     if action == "limits" and m.last_search and not items and not t.revise:
         prior = m.last_search
+        if prior.foods:
+            t.requested_foods = tuple(prior.foods)
+            return search(t, dict(operation="add", quantity=1))
         t.query = prior.query
         return search(t, dict(operation="add", quantity=prior.quantity,
                               query=prior.query, category=prior.category))
@@ -472,6 +475,7 @@ def combined_menu(t, data, choices):
         if best is None or cost < best[0]:
             best = cost, selected
     if best:
+        t.individual_offers = best[1][:3]
         first, *others = best[1]
         name, args = edit(t, dict(operation="add", quantity=t.additions[0].quantity), first["dish_id"])
         args["additional_dish_ids"] = [d["dish_id"] for d in others]
@@ -526,7 +530,12 @@ def discovered(t, data):
         term = p.get("query")
         # A user-supplied phrase must pass the same privacy filter before retention.
         t.m.last_search = None
-        if not t.requested_foods and (term or p.get("category") or t.m.filters):
+        if (2 <= len(t.requested_foods) <= 8 and all(
+            sanitized(food) == food and len(food) <= 60 and not any(c.isdigit() for c in food)
+            for food in t.requested_foods
+        )):
+            t.m.last_search = SearchContext(foods=list(t.requested_foods), query=None, category=None, quantity=1)
+        elif not t.requested_foods and (term or p.get("category") or t.m.filters):
             if not term or (sanitized(term) == term and not any(c.isdigit() for c in term)):
                 t.m.last_search = SearchContext(query=term, category=p.get("category"), quantity=p["quantity"])
     choices = candidates(
@@ -622,9 +631,9 @@ def handle(t, name, data):
             t.answer = "There are no available dishes to show."
         return
     if name == "add_to_cart":
-        t.m.last_search = None
         clear(t)
         if status == "ok":
+            t.m.last_search = None
             m.version = data["cart"]["version"]
             m.last_dish = t.args["dish_id"] if t.args["operation"] != "remove" else None
             if data["cart"]["items"]:
@@ -632,6 +641,10 @@ def handle(t, name, data):
             t.answer = "Your basket is empty."
             return
         t.prefix = reason(data) + " Basket unchanged."
+        if status == "budget_exceeded" and t.individual_offers:
+            offer(t, t.individual_offers, dict(operation="add", quantity=1),
+                  t.prefix + " These fit individually at one portion each.", alternatives=True)
+            return
         if (
             status == "budget_exceeded"
             and t.args["operation"] == "set"

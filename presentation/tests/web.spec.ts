@@ -197,3 +197,17 @@ test("a complete multi-dish request opens one review without placing the order",
   await expect(page.locator(".message").last()).toContainText("Confirmation declined.");
   await expect(page.locator(".tracking")).toHaveCount(0);
 });
+
+test("unavailable bundle leaves the cart empty and offers selectable individual items", async ({ page }) => {
+  await account(page);
+  await send(page, "Order medu vada and chocolate brownie below 750");
+  const choices = page.locator(".option");
+  await expect(choices.first()).toBeVisible();
+  await expect(page.locator(".message").last()).toContainText("separate one-portion alternatives");
+  await expect(page.locator(".basket:visible")).toContainText("Your cart is empty");
+  await page.reload();
+  await choices.first().getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.locator(".approval .review-item")).toHaveCount(1);
+  await page.getByLabel("Decline and close").click();
+  await expect(page.locator(".tracking")).toHaveCount(0);
+});

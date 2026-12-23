@@ -64,6 +64,7 @@ class Turn:
     recovery: bool = False
     auto: bool = False
     skip_offers: set[str] = field(default_factory=set)
+    individual_offers: list[dict] = field(default_factory=list)
     delegated: bool = False
     requested_foods: tuple[str, ...] = ()
     additions: tuple[FoodLine, ...] = ()
@@ -268,6 +269,9 @@ def resolve(state: Flow):
                 return state
             if i.reference == "alternatives":
                 t.skip_offers = {d["dish_id"] for d in m.options}
+            if m.last_search.foods:
+                t.requested_foods = tuple(m.last_search.foods)
+                return state
             t.query = m.last_search.query
             t.intent = i = i.model_copy(update={"quantity": i.quantity if i.quantity is not None else m.last_search.quantity})
             t.followup = True

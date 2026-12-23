@@ -86,3 +86,13 @@ async def test_ai_suggestion_is_only_a_read_only_search_term(chat, app, hint):
                    and Decimal(d["basket_total"]) <= 970 for d in result["options"])
     else:
         assert not result["options"]
+
+
+async def test_over_budget_bundle_keeps_separate_choices_on_refinement(chat):
+    first = await chat.send("order masala dosa and idli sambar under 450", ai_consent=False)
+    assert first["options"] and not first["preview"]
+    assert "individually" in first["messages"][-1]["text"]
+    result = await chat.send("within 380", ai_consent=False)
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert result["limits"]["max_total"] == "380"
+    assert not (await chat.http.get("/api/chat")).json()["cart"]["items"]
