@@ -37,6 +37,8 @@ def command(event, thread):
     if (
         text
         in {
+            "pehla wala",
+            "dusra wala",
             "first",
             "the first one",
             "second",
@@ -171,9 +173,10 @@ def start(t):
 def manual_edit(t):
     item = t.event.basket_edit
     clear(t)
-    args = item.model_dump(exclude_unset=True, include={
-        "operation", "dish_id", "quantity", "replace_dish_id", "expected_version"
-    })
+    args = item.model_dump(
+        exclude_unset=True,
+        include={"operation", "dish_id", "quantity", "replace_dish_id", "expected_version"},
+    )
     args["operation"] = item.operation
     if item.operation != "remove":
         args.update(t.m.limits)
@@ -220,7 +223,7 @@ def selected(t):
         prior = {k: v for k, v in t.cart["limits"].items() if v is not None}
         revised = {**tighten(prior, m.limits), **p["limits"]}
         return "preview_order", dict(revised, expected_version=m.version, revise_limits=True)
-    index = t.event.option
+    index = t.event.option or {"pehla wala": 1, "dusra wala": 2}.get(t.text)
     if t.command == "select" and index is None:
         index = next(
             (
@@ -296,7 +299,13 @@ def with_cart(t, data):
     if action == "cart" and not t.delta:
         t.answer = receipt(t.cart)
         return
-    if action == "set" and m.options and m.proposal and "it" in t.text and intent.quantity:
+    if (
+        action == "set"
+        and m.options
+        and m.proposal
+        and re.search(r"\b(it|isko|ise)\b|kar do", t.text)
+        and intent.quantity
+    ):
         if len(m.options) > 1:
             m.proposal["requested_quantity"] = intent.quantity
             t.answer = f"Which option should I check for {intent.quantity} portions?"
@@ -304,6 +313,11 @@ def with_cart(t, data):
         return search(t, dict(m.proposal, quantity=intent.quantity, query=m.options[0]["dish_id"]))
     previous = m.question
     clear(t)
+    if t.usual_dish:
+        if items:
+            ask(t, "Your basket already has items. Would you like to review it first?")
+            return
+        return search(t, dict(operation="add", quantity=1, query=t.usual_dish))
     if t.revise:
         if not items:
             t.answer = "Start a basket before changing its one-order limit."
@@ -376,21 +390,43 @@ def with_cart(t, data):
         ask(t, "What kind of food are you in the mood for?")
         return
     t.auto = action == "add" and bool(re.search(r"\b(order|add|get|bring|chahiye)\b", t.text))
-    return search(t, dict(operation="add", quantity=q, query=t.query, category=category,
-                          fast=intent.preference == "fast"))
+    return search(
+        t,
+        dict(
+            operation="add",
+            quantity=q,
+            query=t.query,
+            category=category,
+            fast=intent.preference == "fast",
+        ),
+    )
 
 
 def discovered(t, data):
     p = t.proposal
-    choices = candidates(data, t.m.filters, p.get("query"), alternative_for=p.get("alternative_for"),
-                         category=p.get("category"), fast=p.get("fast"))
+    choices = candidates(
+        data,
+        t.m.filters,
+        p.get("query"),
+        alternative_for=p.get("alternative_for"),
+        category=p.get("category"),
+        fast=p.get("fast"),
+    )
     if not choices:
         if t.cart["items"] and p["operation"] != "switch" and not t.choice and t.calls < 6:
-            return search(t, dict(operation="switch", quantity=p["quantity"], query=p.get("query"),
-                                  category=p.get("category"), alternative_for=p.get("alternative_for")))
+            return search(
+                t,
+                dict(
+                    operation="switch",
+                    quantity=p["quantity"],
+                    query=p.get("query"),
+                    category=p.get("category"),
+                    alternative_for=p.get("alternative_for"),
+                ),
+            )
         clear(t)
         t.answer = (
-            t.prefix
+            ("That recent delivery is unavailable." if t.usual_dish else t.prefix)
             + " No eligible match with those restrictions. Would you like a different dish?"
         ).strip()
         return
@@ -442,7 +478,9 @@ def handle(t, name, data):
         ):
             original = t.cart["items"][0]["name"]
             t.prefix += f" Looking for {t.args['quantity']} portions instead of {original}."
-            return search(t, dict(operation="switch", quantity=t.args["quantity"], alternative_for=original))
+            return search(
+                t, dict(operation="switch", quantity=t.args["quantity"], alternative_for=original)
+            )
         t.answer = t.prefix
         return
     if name == "preview_order":

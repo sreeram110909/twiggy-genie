@@ -34,6 +34,8 @@ class Turn:
     provider: object
     call: Callable
     persist: Callable
+    read_usual: Callable | None = None
+    usual_dish: str | None = None
     metrics: list = field(default_factory=list)
     calls: int = 0
     command: str = ""
@@ -70,9 +72,17 @@ async def understand(state: Flow):
     if manual := getattr(t.event, "basket_edit", None):
         t.command = "manual"
         if not t.m.operation and not t.m.unresolved_allergy:
-            limits = manual.model_dump(mode="json", exclude_unset=True, include={
-                "max_total", "strict_total", "diet", "max_eta_minutes", "exclude_allergens"
-            })
+            limits = manual.model_dump(
+                mode="json",
+                exclude_unset=True,
+                include={
+                    "max_total",
+                    "strict_total",
+                    "diet",
+                    "max_eta_minutes",
+                    "exclude_allergens",
+                },
+            )
             if "max_total" in limits:
                 limits.setdefault("strict_total", False)
             t.m.limits = tighten(t.m.limits, limits)
@@ -104,7 +114,22 @@ async def understand(state: Flow):
             t.m.unresolved_allergy = None
         else:
             t.problem = prior_allergy
-    if t.m.question == "line" and t.m.proposal:
+    if (
+        t.text in {"my usual", "order my usual", "show my usual", "mera usual", "mera usual dikhao"}
+        and not t.problem
+    ):
+        candidate = await t.read_usual() if t.read_usual else None
+        t.intent = simple("search")
+        if candidate:
+            t.usual_dish, count = candidate
+            t.prefix = (
+                f"You chose this dish in {count} delivered orders. Review one serving at today's price."
+                if count > 1
+                else "From your last delivery. Review one serving at today's price."
+            )
+        else:
+            t.problem = "No recent delivered dishes found. What would you like to try?"
+    elif t.m.question == "line" and t.m.proposal:
         p = t.m.proposal
         t.intent = simple(p["operation"], quantity=p["quantity"])
     if t.m.question == "quantity" and re.fullmatch(r"\d+", t.text):
@@ -134,7 +159,7 @@ async def understand(state: Flow):
         try:
             t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)
         except Unavailable as exc:
-            if str(exc) in ("user_quota","provider_quota","rate_limit"):
+            if str(exc) in ("user_quota", "provider_quota", "rate_limit"):
                 t.problem = "Live language limit reached. Your restrictions are retained. Try ‘cart’, ‘menu R007’ or ‘add D0001’."
             else:
                 t.problem = "Language service unavailable. Your restrictions are retained. Try ‘cart’ or ‘menu R007’."
@@ -168,7 +193,10 @@ def resolve(state: Flow):
         # Never treat a named restaurant as an unconstrained meal request.
         if re.search(r"\bfrom +[a-z]", t.text):
             t.problem = "Which listed restaurant should I look for?"
-        elif re.search(r"\b(?:biryanis?|dosas?|rice|curry|rolls?|salad|noodles|pizza|burger|thali|soup|paratha)\b", t.text):
+        elif re.search(
+            r"\b(?:biryanis?|dosas?|rice|curry|rolls?|salad|noodles|pizza|burger|thali|soup|paratha)\b",
+            t.text,
+        ):
             # A missing query must not silently broaden a concrete request.
             t.problem = "Which dish name should I search for?"
     if i.intent == "replace" and i.preference in ("milder", "cheaper"):
@@ -182,7 +210,7 @@ def resolve(state: Flow):
     if i.intent == "remove" and not re.match(r"(remove|delete) ", t.text):
         t.problem = "Which dish do you want to remove?"
     if i.intent == "replace" and not re.search(
-        r"\b(replace|swap|milder|cheaper|less spicy|kam spicy)\b", t.text
+        r"\b(replace|swap|milder|cheaper|less spicy|kam spicy|sasta)\b", t.text
     ):
         t.problem = "Which dish would you like to change?"
     if i.intent in {"add", "set", "replace"} and re.search(
@@ -222,12 +250,31 @@ async def execute(state: Flow):
     elapsed = round((monotonic() - start) * 1000)
     emit(dict(type="tool_finished", tool=name, status=data["status"], ms=elapsed))
     if data["status"] in {
-        "budget_exceeded", "allergen_conflict", "diet_conflict", "eta_exceeded",
-        "restaurant_mismatch", "restaurant_closed", "stale_cart", "invalid_quantity"
+        "budget_exceeded",
+        "allergen_conflict",
+        "diet_conflict",
+        "eta_exceeded",
+        "restaurant_mismatch",
+        "restaurant_closed",
+        "stale_cart",
+        "invalid_quantity",
     }:
-        emit(dict(type="blocked", issue={k: data[k] for k in (
-            "status", "attempted_total", "limit", "minimum_reduction", "strict_total"
-        ) if k in data}))
+        emit(
+            dict(
+                type="blocked",
+                issue={
+                    k: data[k]
+                    for k in (
+                        "status",
+                        "attempted_total",
+                        "limit",
+                        "minimum_reduction",
+                        "strict_total",
+                    )
+                    if k in data
+                },
+            )
+        )
     if name in WRITES or (t.m.operation and name == "track_order"):
         t.m.operation = None
     if data.get("cart"):
@@ -245,6 +292,8 @@ async def respond(state: Flow):
         raise RuntimeError("No verified outcome")
     # Store a bounded action summary instead of retaining private customer messages.
     summary = t.intent.intent if t.intent else t.command
+    if t.usual_dish:
+        summary = "my usual"
     t.thread.messages = (
         t.thread.messages
         + [

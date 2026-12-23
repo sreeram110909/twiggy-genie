@@ -125,6 +125,7 @@ async def chat(event: ChatEvent, request: Request, who: Principal = Depends(sess
 
 async def prepare_turn(app, who, event, connection, provider):
     """Claim before streaming so stale requests still get HTTP 409."""
+    from business_logic.orders import usual
     from intelligence.graph import Turn
 
     sessions = app.state.identity.sessions
@@ -154,7 +155,8 @@ async def prepare_turn(app, who, event, connection, provider):
         yield frame(dict(type="turn_started", revision=thread.revision))
         try:
             async with asyncio.timeout(app.state.turn_timeout), connection as call:
-                turn = Turn(thread, event, provider, call, persist)
+                turn = Turn(thread, event, provider, call, persist,
+                            read_usual=lambda: usual(sessions, who.user_id))
                 async for update in app.state.workflow.astream(
                     {"turn": turn},
                     config={"recursion_limit": 20},

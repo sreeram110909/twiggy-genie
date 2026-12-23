@@ -15,7 +15,7 @@ DIETS = ("jain", "veg", "eggetarian", "nonveg")
 ALLERGIES = {
     "peanut": r"peanuts?|groundnuts?|moongfali",
     "tree_nut": r"tree[ _-]?nuts?|almonds?|cashews?|walnuts?",
-    "dairy": r"dairy|milk|lactose",
+    "dairy": r"dairy|milk|lactose|cheese",
     "gluten": "gluten",
     "egg": "eggs?",
     "soy": "soy|soya",
@@ -84,6 +84,8 @@ def deterministic(text):
         "where is my order",
         "track my order",
         "order status",
+        "mera order kahan hai",
+        "order kidhar hai",
     }:
         return simple("track")
     if text in {"cancel", "cancel it", "cancel my order", "cancel order", "cancel the order"}:
@@ -91,7 +93,8 @@ def deterministic(text):
     if text in {"something nice", "anything", "order something", "something good"}:
         return simple("clarify")
     if m := re.fullmatch(
-        rf"(?:make it |make that |set (?:it )?to )?({NUMBER})(?: portions?| kar do| karna)?", text
+        rf"(?:make it |make that |set (?:it )?to |isko |ise )?({NUMBER})(?: portions?| kar do| karna)?",
+        text,
     ):
         return simple("set", quantity=number(m[1]))
     if m := re.fullmatch(rf"add ({NUMBER}) more", text):
@@ -100,7 +103,13 @@ def deterministic(text):
         return simple("remove", reference=m[1])
     if "less spicy" in text or "kam spicy" in text or "milder" in text:
         return simple("replace", preference="milder")
-    if text in {"cheaper", "something cheaper", "find something cheaper"}:
+    if text in {
+        "kuch sasta dikhao",
+        "thoda sasta",
+        "cheaper",
+        "something cheaper",
+        "find something cheaper",
+    }:
         return simple("replace", preference="cheaper")
     if m := re.fullmatch(rf"(?:add|order|get) (?:({NUMBER}) )?({DISH})", text):
         return simple("add", m[2], number(m[1]) if m[1] else 1)
@@ -181,7 +190,8 @@ def tighten(saved, delta):
         )
     if "max_eta_minutes" in delta:
         result["max_eta_minutes"] = min(
-            saved["max_eta_minutes"] if saved.get("max_eta_minutes") is not None else 1440, delta["max_eta_minutes"]
+            saved["max_eta_minutes"] if saved.get("max_eta_minutes") is not None else 1440,
+            delta["max_eta_minutes"],
         )
     if "max_total" in delta:
         new = Decimal(delta["max_total"])
@@ -215,7 +225,7 @@ def target(items, text, last=None):
     if matches:
         return matches[0] if len(matches) == 1 else None
     if len(items) == 1 and (
-        re.search(r"\b(it|that|this|more|do|kar|cheaper|milder)\b", text)
+        re.search(r"\b(it|that|this|more|do|kar|sasta|cheaper|milder)\b", text)
         or re.fullmatch(r"\d+|less spicy|kam spicy", text)
     ):
         return items[0]
@@ -227,9 +237,25 @@ def food_query(query):
     """Meal labels describe a search, not literal strings in a dish name."""
     query = re.sub(r"^(?:a|an|the) ", "", query)
     query = re.sub(r"^(?:spicy|light|fast) +", "", query)
-    generic = {"veg", "vegetarian", "nonveg", "jain", "eggetarian", "spicy", "light",
-               "something", "food", "meal", "dinner", "lunch", "breakfast", "dessert",
-               "desserts", "dishes", "dish"}
+    generic = {
+        "veg",
+        "vegetarian",
+        "nonveg",
+        "jain",
+        "eggetarian",
+        "spicy",
+        "light",
+        "something",
+        "food",
+        "meal",
+        "dinner",
+        "lunch",
+        "breakfast",
+        "dessert",
+        "desserts",
+        "dishes",
+        "dish",
+    }
     if set(query.split()) <= generic:
         return None
     return re.sub(r" (?:food|dishes|meal)$", "", query)
@@ -269,9 +295,11 @@ def candidates(result, filters, query=None, *, alternative_for=None, category=No
         choices = [d for d in choices if not sweet(d["name"])]
     if category == "light":
         # A culinary suggestion only. There are no calorie labels in v1.
-        choices = [d for d in choices if re.search(
-            r"salad|khichdi|idli|upma|sprouts|bhel", d["name"], re.I
-        )]
+        choices = [
+            d
+            for d in choices
+            if re.search(r"salad|khichdi|idli|upma|sprouts|bhel", d["name"], re.I)
+        ]
     if fast:
         choices.sort(key=lambda d: d["basket_eta_minutes"])
     if alternative_for:

@@ -71,6 +71,31 @@ async def inspect_order(db, owner, *, order_id, cancel=False):
     )
 
 
+async def usual(sessions, owner):
+    """Count a dish once per delivery. Ties keep the most recent, then dish ID."""
+    from collections import Counter
+
+    async with sessions() as db:
+        instant = await now(db)
+        recent = await db.scalars(
+            select(Order)
+            .where(Order.user_id == owner, Order.status != "CANCELLED")
+            .order_by(Order.placed_at.desc(), Order.id.desc())
+            .limit(20)
+        )
+        delivered = [o.id for o in recent if stage_at(o, instant) == "DELIVERED"]
+        if not delivered:
+            return None
+        dishes = await db.scalars(
+            select(OrderItem.dish_id)
+            .join(Order, Order.id == OrderItem.order_id)
+            .where(Order.user_id == owner, Order.id.in_(delivered))
+            .order_by(Order.placed_at.desc(), Order.id.desc(), OrderItem.dish_id)
+        )
+        best = Counter(dishes).most_common(1)
+        return best[0] if best else None
+
+
 async def history(db, owner, offset, size):
     from persistence.models import Restaurant
 

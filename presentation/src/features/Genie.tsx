@@ -369,6 +369,7 @@ export function Chat({ g }: { g: Genie }) {
             </div>
           );
         const last = i === t.messages.length - 1 && !g.pending;
+        const request = t.messages[i - 1];
         return (
           <section className="answer stack" key={i}>
             <b className="flex gap-2 items-center">
@@ -379,7 +380,13 @@ export function Chat({ g }: { g: Genie }) {
             {record?.trace.issue && <IssueText issue={record.trace.issue} />}
             {(!last && m.text.length > 155) ||
             (last && (t.options.length || t.preview)) ? (
-              <details>
+              <details
+                open={
+                  last &&
+                  request?.role === "user" &&
+                  request.action === "my usual"
+                }
+              >
                 <summary>Full response</summary>
                 <div className="message">{m.text}</div>
               </details>
