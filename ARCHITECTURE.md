@@ -556,7 +556,7 @@ Ask one short question when the missing detail changes the action or its safety.
 | “Yes” without a current preview | Do not place. Recover the cart or ask what the user wants |
 | “Yes” after expiry | Regenerate the preview, show it and request a fresh decision |
 | “No” | Clear the pending approval or proposal. Preserve unaffected cart contents |
-| “My usual” | Consult the user’s delivered-order history, revalidate the candidate and show a new preview |
+| “My usual” | Count delivered dishes among the owner's latest 20 non-cancelled orders. Offer one eligible serving through MCP. Requote the selection and require a fresh preview and approval |
 | “Where is it?” | Track the identified order. If several are plausible, ask which one |
 | “Cancel it” | Distinguish a pending preview from a placed order and identify the target before acting |
 
@@ -692,6 +692,12 @@ Represent loading, no matches, declined approval, expired preview, connection lo
 
 ## 11. Evaluation and testing
 
+### Phase 7 evaluation implementation
+
+See the [measured outcomes](README.md#evaluation) and [reproduction guide](docs/PHASE_7.md). The private runner provisions fresh identities and uses the same turn preparation, graph, provider budget and authenticated tools. The scorer owns expected outcomes, independent catalogue arithmetic and receipt observation. It cannot supply a corrected food query. The separate targeted suite exercises the graph and direct SDK calls without live inference.
+
+The graph distinguishes broad meal words from dish names and ranks eligible options before shortening the list. A one-line budget fallback first prefers the original dish, then related variants, then the same sweet or savoury category. A different dish remains a proposal. The existing orders module derives the usual dish from current-owner deliveries, one vote per order. Recency breaks ties. The user never needs another store, credential or MCP tool for recall. These ranking heuristics grant no exceptions to the commerce rules.
+
 ### Core evaluation plan
 
 The brief requires at least 25 official sample intents end to end. Run **all 40 official records and 15 targeted scenarios**, for a target of **55**. The 15 targeted scenarios are our own regression cases. They do not represent access to the organiser’s hidden tests.
@@ -813,6 +819,7 @@ The [Phase 1 evidence](docs/PHASE_1.md#public-deployment-results) covers public 
 - [x] Phase 5 — Applied additive revision `0003` through the dashboard. Verified streamed receipts, revision recovery and live fallback. The pod reached its memory cap with zero recorded OOM kills. See [chat verification](docs/PHASE_5.md#verified-results) for the scope of local, CI and live checks.
 - [ ] Phase 5.1 — The [paired check](docs/PHASE_5_1.md#december-23-follow-up) ran. Successful live Gemini failover remains unverified.
 - [x] Phase 6 — Verified incremental public chat frames, order status push and browser refresh through checkout. See [evidence](docs/PHASE_6.md).
+- [x] Phase 7 — Evaluated 40 official tasks and 15 additional scenarios. Verified live Hinglish, streaming delivery and owner-specific recall. [Phase 7](docs/PHASE_7.md) records the ten provider failures and six catalogue mismatches.
 
 ### Configuration and delivery
 

@@ -11,7 +11,7 @@ Purchases are simulated. [Genie chat](#genie-chat) uses those same tools.
 **[Open Twiggy Genie](https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/)** in a private window.
 Choose **Try Genie** only if the consent conditions apply to you. Otherwise use
 a registered test account with sample details for guided ordering. No personal
-model key is required. The official evaluation is still pending.
+model key is required. See the [official sample results](#evaluation) and [Phase 7 walkthrough](docs/PHASE_7.md).
 
 ### Two-minute browser walkthrough
 
@@ -25,6 +25,13 @@ model key is required. The official evaluation is still pending.
    300` to exercise live interpretation when capacity is available. Exact commands
    and manual controls remain available during provider outages.
 
+After a simulated delivery, send `my usual` or `mera usual` with an empty basket.
+Genie checks today's availability, profile and price before offering one serving.
+Selection and a new approval are still required. In the demo, try a synthetic
+request like `Mujhe ₹350 ke andar spicy veg dosa chahiye, 30 minute mein aur peanuts nahi`.
+Choose a dish, then try `isko do kar do`. Decline a switch with `nahi, order mat karo`.
+A different basket always needs another review.
+
 See the [Phase 6 walkthrough, tests and limitations](docs/PHASE_6.md).
 
 Read the [Phase 5.1 reliability report](docs/PHASE_5_1.md),
@@ -34,6 +41,51 @@ Read the [Phase 5.1 reliability report](docs/PHASE_5_1.md),
 [architecture](ARCHITECTURE.md), [Phase 2 identity guide](docs/PHASE_2.md)
 and [historical Phase 1 checks](docs/PHASE_1.md). The shared Phase 1
 credentials have been retired.
+
+## Evaluation
+
+**23 Dec 2026 · 24/40 official sample tasks succeeded (60%).** The final run had
+six catalogue mismatches and ten Groq HTTP 400 rejections. All 15 additional
+controlled safety scenarios passed separately. No checked constraint violation
+was detected. These are our measurements on the supplied v1 samples and our
+own tests. They cannot predict the hidden score.
+
+| Run | Success | Violation cases | Mean MCP calls | Mean / p95 ms | Known USD estimate |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Original baseline](evaluation/results/baseline.json) | 21/40 | 0 | 2.15 | 569.6 / 1,161 | 0.00273004 |
+| [Supplement for the ten local denials](evaluation/results/supplement.json) | 6/10 | 0 | 2.80 | 861.7 / 1,132 | 0.00107445 |
+| Baseline using those ten rows instead of denials | 27/40 | 0 | 2.85 | 775.8 / 1,161 | 0.00380449 |
+| [Final run](evaluation/results/final.json) | 24/40 | 0 | 2.85 | 1,005.6 / 1,650 | 0.00307918 |
+
+The raw baseline includes ten requests blocked before dispatch by the local
+token guard after a rejection. The separate supplement uses the same application
+with adjusted pacing. Its rows replace only those ten for the secondary comparison.
+The final run completed all 34 intended model attempts plus six deterministic
+requests. **End-to-end success fell by three cases against that comparison.**
+All five previous empty or unrelated recommendations passed, but rejections
+rose from two to ten. No rejected official model request was retried.
+
+The real workflow used fresh evaluator identities, local PostgreSQL, authenticated
+MCP and live Groq `openai/gpt-oss-20b`. The final run made 114 commerce calls
+and placed 13 simulated orders after verified previews. Other passes were
+five safe refusals and six clarifications. Mean and nearest-rank p95 include
+all timed turns and SQL checks, excluding provisioning and inter-case pacing.
+Known final input/output was 13,274/2,285 tokens. At [Groq's published rates](https://console.groq.com/docs/models)
+of $0.17/$0.36 per million, estimates exclude missing usage for rejected calls.
+All work used existing free resources. The estimates are not invoices.
+
+**Reproducible failure.** In the synthetic Bengaluru demo send `add D2114`,
+`under 300`, then `make it two`. The ₹544 basket was correctly blocked.
+Before the fix Genie offered two Rasmalai for ₹248. It now ranks eligible
+meal alternatives before shortening the list. The same test offered two
+Pav Bhaji for ₹276 and retained the original ₹272 dosa until a switch decision.
+
+[Phase 7 evidence, command lines and walkthrough](docs/PHASE_7.md) ·
+[15 targeted groups and 46 tests](evaluation/results/targeted.json).
+Recalculate the numbers offline from the saved reports. For a new experiment,
+`python -m evaluation.run "$ARCHIVE" /tmp/new-run.json --free 34` requires an
+eligible account, verified spare free capacity, a private Groq key and a local,
+seeded disposable database. Omitting `--free` disables live inference.
 
 ## Try the deployed evaluator contract
 
@@ -427,3 +479,4 @@ Phase 5.1 requires additive revision `0004`. Read the [migration and rollback st
 | 23 Dec 2026 | Codex | Verified 266 tests, constrained CI memory, the remote Inspector contract, isolated live demo streams and the production ledger. Left Gemini inactive after confirming the free daily cap. |
 | 23 Dec 2026 | Codex | Built and refined the React workspace against 27 supplied references, integrated session checks, basket edits, receipts and order streams, and added desktop and mobile Chrome checks. Food photos and licences are listed in presentation/src/food/credits.json. |
 | 23 Dec 2026 | Codex | Verified Northflank ordering, high-value approval, cancellation, API boundaries and memory. Ran eight matched Gemini cases and one controlled fallback, with no new Groq requests. Investigated a restaurant-name collision offline and added two regression tests. See the Phase 6 report for failures and limitations. |
+| 23 Dec 2026 | Codex | Built the private v1 scorer and targeted checks, preserved the failed baseline and separate supplement, corrected meal ranking, added delivery-based recall and Hinglish edits. Verified CI, the public tools, isolated browser journeys and SSE. [Results and open Groq failures](docs/PHASE_7.md). |
