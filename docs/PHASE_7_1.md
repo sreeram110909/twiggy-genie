@@ -418,3 +418,19 @@ The last direct header showed 23 before this call. The deployed response
 did not expose the remaining provider count. Preserve 22 and recheck before
 any more calls. Unseen indices 5–7, the fresh official live run and the
 remaining demo checks are still open. Do not replay this registered turn.
+
+### Registered checkout follow-up
+
+The previous parser handled dessert browsing only. An explicit order with a
+budget and checkout wording reached the model consent gate. Codex added a
+whole-message pattern for a single dessert and a short list of optional
+checkout phrases. Unknown qualifiers stay on the existing route. A new
+sweet request can replace a spicy browsing filter. The server still checks
+the full basket, dietary restrictions, allergens and binding price limits.
+
+Three focused tests passed locally with disposable PostgreSQL. Two phrasings
+reached review without inference after a spicy search and could be declined.
+The third checks unsupported and conditional wording. Run
+`python -m pytest tests/test_chat_api.py -k dessert` against the test database.
+This is deterministic regression evidence only. Payment wording never approves
+a simulated purchase. No historical model results changed.

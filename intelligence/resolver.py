@@ -63,6 +63,15 @@ def simple(intent, query=None, quantity=None, reference=None, preference="none")
 
 def deterministic(text):
     """Only exact user commands can authorize a destructive operation."""
+    # Checkout wording can request a preview only. Never discard unknown qualifiers.
+    if re.fullmatch(
+        r"(?:please )?(?:order|add|get me|bring me) (?:something sweet|a dessert|dessert|kuch meetha)"
+        rf"(?: (?:under|below|up to|at most) {AMOUNT})?"
+        r"(?:[,.]? (?:please|anything is fine|you choose|don['’]?t ask(?: me)? anything|"
+        r"(?:just )?(?:directly )?go to (?:the )?(?:payment(?: page)?|checkout))){0,4}",
+        text,
+    ):
+        return simple("add")
     text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
     if re.fullmatch(r"(?:under|below|up to|at most|budget|limit)\s*" + AMOUNT, text):
         return simple("limits")

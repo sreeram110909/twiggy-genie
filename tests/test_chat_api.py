@@ -211,3 +211,33 @@ async def test_switch_from_spicy_to_sweet_retains_binding_limits(chat):
     assert "Switched from spicy" in result["messages"][-1]["text"]
     assert result["options"] and not result["preview"]
     assert not chat.events[-1]["usage"]
+
+
+@pytest.mark.parametrize("message", [
+    "order something sweet under 500 dont ask anything just directly go to payment page anything is fine",
+    "Please add a dessert below ₹500, you choose. Go to checkout.",
+])
+async def test_dessert_checkout_stops_at_preview(chat, message):
+    from decimal import Decimal
+    from business_logic.recommendations import sweet
+
+    await chat.send("something spicy", ai_consent=False)
+    result = await chat.send(message, ai_consent=False)
+    assert result["state"] == "AWAITING_CONFIRMATION"
+    assert not result["order_id"] and "place_order" not in chat.tools()
+    assert not chat.events[-1]["usage"]
+    cart = result["preview"]["cart"]
+    assert Decimal(cart["total"]) < 500 and sweet(cart["items"][0]["name"])
+    assert result["limits"]["max_total"] == "500"
+    declined = await chat.send("no")
+    assert not declined["preview"] and not declined["order_id"]
+
+
+def test_unrecognized_qualifiers_do_not_authorize_dessert_selection():
+    from intelligence.resolver import deterministic
+
+    for text in ("don't order something sweet", "order a dessert if available tomorrow",
+                 "order something sweet under 500 without peanuts", "order a dessert and confirm",
+                 "go to payment page", "yes but order a dessert"):
+        intent = deterministic(text)
+        assert intent is None or intent.intent != "add"
