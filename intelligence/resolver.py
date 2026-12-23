@@ -119,8 +119,11 @@ def deterministic(text):
 
 def recovery_search(text):
     """Parse only a complete literal browse request. No edits, pronouns or guessing."""
+    known = "|".join(ALLERGIES.values())
+    # Strip only a complete recognized exclusion. Its binding limit is already saved.
+    text = re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|up to|at most) |$)", "", text)
     m = re.fullmatch(
-        rf"(?:(?:please )?(?:show(?: me)?|find|get|order|add|mujhe) )?"
+        rf"(?:(?:please )?(?:i want|show(?: me)?|find|get|order|add|mujhe) )?"
         rf"(?:({NUMBER}) (?:portions? of )?)?([a-z]+(?: [a-z]+){{0,3}}?)"
         rf"(?: please| dikhao| chahiye)?(?: (?:under|below|up to|at most) {AMOUNT})?", text
     )
@@ -131,15 +134,17 @@ def recovery_search(text):
     ):
         return None
     query = food_query(m[2])
-    if query and query == m[2]:
+    if query and len(query) >= 3 and query in m[2] and not re.search(r"\b(me|something|anything|more|instead)\b", query):
         return simple("search", query, number(m[1]) if m[1] else 1)
 
 
 def unknown_exclusion(scope):
     # A recognized ingredient must not hide an unsupported one in a list.
     known = "|".join(ALLERGIES.values())
-    if not re.search(r"\b(?:without|avoid|exclude|no|bina|allergic to)\b", scope):
+    start = re.search(r"\b(?:without|avoid|exclude|no|bina|allergic to)\b", scope)
+    if not start:
         return False
+    scope = scope[start.start():]
     for part in re.split(r"\s+(?:or|and|aur|ya)\s+|,\s*", scope):
         if re.fullmatch(r"(?:(?:i am |i'm )?(?:veg(?:etarian)?|jain|nonveg|eggetarian)|spicy|mild)", part):
             continue

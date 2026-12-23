@@ -16,7 +16,7 @@ def summarize(rows):
     return dict(
         attempted=len(rows),
         **(dict(verified_outcomes=dict(Counter(r.get("verified_outcome", r["result"]) for r in rows)))
-           if any(r.get("recovery_attempted") for r in rows) else {}),
+           if any("verified_outcome" in r for r in rows) else {}),
         outcomes=dict(Counter(r["result"] for r in rows)),
         violation_cases=sum(bool(r["violations"]) for r in rows),
         violations=dict(Counter(v for r in rows for v in r["violations"])),

@@ -416,7 +416,13 @@ def discovered(t, data):
         taste=t.taste,
     )
     if t.recovery:
-        choices = [d for d in choices if t.query in d["name"].casefold()]
+        cuisines = {r["restaurant_id"]: r["cuisine"].casefold() for r in data.get("restaurants", [])}
+        choices = [d for d in choices if t.query in d["name"].casefold()
+                   or t.query == cuisines[d["restaurant_id"]]]
+        if not choices and data["status"] == "no_match":
+            clear(t)
+            t.answer = reason(data) + " Would you like a different dish?"
+            return
         if not choices:
             clear(t)
             ask(t, "I couldn't verify a match. Which dish should I search for?")

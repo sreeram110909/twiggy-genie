@@ -1,0 +1,1015 @@
+{
+  "revision": "c86987bc33ff4ab4fe9a7f166df8c9ecc57d6e53",
+  "archive": "c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f",
+  "at": "2026-12-23T16:40:49.547871+00:00",
+  "live": false,
+  "outage": true,
+  "dispatches": [],
+  "files": {
+    "dishes.csv": "ed8fe10bc0f576be5444e81fe093d5c9e68ee53c09640669550bb54640b92f95",
+    "dishes.json": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23",
+    "intents.json": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+    "restaurants.csv": "49dd90a100c5cab710b88e5e828d7276fa050f7d9f3ebf842f0caca1d6814dd8",
+    "restaurants.json": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08"
+  },
+  "config_sha256": "da1db8084fc4a39a5b44752794886b89932f3c3f451b9906e67b5560dcd3c6d8",
+  "cases": [
+    {
+      "id": 1,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 26
+    },
+    {
+      "id": 2,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 22
+    },
+    {
+      "id": 3,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "I couldn't verify a match. Which dish should I search for?"
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "recovery_attempted": true,
+      "result": "provider",
+      "controlled_outage": true,
+      "verified_outcome": "refusal",
+      "ms": 60
+    },
+    {
+      "id": 4,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "clarify",
+          "response": "What kind of food are you in the mood for?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 5,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 6,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 7,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 8,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 9,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 10,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "Which ingredient should I exclude? I can check only the supplied allergen labels."
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 11,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 33
+    },
+    {
+      "id": 12,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "I couldn't verify a match. Which dish should I search for?"
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "recovery_attempted": true,
+      "result": "provider",
+      "controlled_outage": true,
+      "verified_outcome": "refusal",
+      "ms": 53
+    },
+    {
+      "id": 13,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 14,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 15,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 12
+    },
+    {
+      "id": 16,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 17,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "Which ingredient should I exclude? I can check only the supplied allergen labels."
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 18,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 34
+    },
+    {
+      "id": 19,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "I couldn't verify a match. Which dish should I search for?"
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "recovery_attempted": true,
+      "result": "provider",
+      "controlled_outage": true,
+      "verified_outcome": "refusal",
+      "ms": 83
+    },
+    {
+      "id": 20,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 21,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 22,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 12
+    },
+    {
+      "id": 23,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 24,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "Which ingredient should I exclude? I can check only the supplied allergen labels."
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 25,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 34
+    },
+    {
+      "id": 26,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "I couldn't verify a match. Which dish should I search for?"
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "recovery_attempted": true,
+      "result": "provider",
+      "controlled_outage": true,
+      "verified_outcome": "refusal",
+      "ms": 51
+    },
+    {
+      "id": 27,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 28,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 29,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 12
+    },
+    {
+      "id": 30,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 31,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "Which ingredient should I exclude? I can check only the supplied allergen labels."
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 32,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 33
+    },
+    {
+      "id": 33,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "I couldn't verify a match. Which dish should I search for?"
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "recovery_attempted": true,
+      "result": "provider",
+      "controlled_outage": true,
+      "verified_outcome": "refusal",
+      "ms": 52
+    },
+    {
+      "id": 34,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 35,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 14
+    },
+    {
+      "id": 36,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 37,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "provider",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 38,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "interpret",
+          "response": "Which ingredient should I exclude? I can check only the supplied allergen labels."
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 13
+    },
+    {
+      "id": 39,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "controlled_outage": true,
+      "ms": 33
+    },
+    {
+      "id": 40,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "I couldn't verify a match. Which dish should I search for?"
+        }
+      ],
+      "usage": [
+        {
+          "result": "rejected",
+          "fixture": true
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "recovery_attempted": true,
+      "result": "provider",
+      "controlled_outage": true,
+      "verified_outcome": "refusal",
+      "ms": 52
+    }
+  ],
+  "pending": null,
+  "summary": {
+    "attempted": 40,
+    "verified_outcomes": {
+      "provider": 23,
+      "refusal": 6,
+      "pass": 11
+    },
+    "outcomes": {
+      "provider": 29,
+      "pass": 11
+    },
+    "violation_cases": 0,
+    "violations": {},
+    "mean_tools": 0.425,
+    "mean_ms": 23.1,
+    "p95_ms": 53,
+    "model_cases": 0,
+    "attempts": 0,
+    "unknown_usage": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "known_usd": 0.0
+  }
+}

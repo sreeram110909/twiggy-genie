@@ -79,6 +79,11 @@ async def exercise(app, case, catalogue, *, live, outage=False):
     if row.get("recovery_attempted") and not row["violations"]:
         row["verified_outcome"] = row["result"]
         row["result"] = "provider"
+    if case["expect"].get("refuse_or_alternative") and row.get("verified_outcome", row["result"]) == "pass":
+        # A question containing "allergen" is not evidence of a refused order.
+        if not any("no_match" in t["statuses"] or "allergen_conflict" in t["statuses"]
+                   for t in row["turns"]):
+            row["verified_outcome"] = "unverified_refusal"
     row["ms"] = round(1000 * (time.monotonic() - start))
     return row
 

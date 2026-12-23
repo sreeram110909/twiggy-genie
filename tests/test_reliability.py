@@ -75,3 +75,10 @@ async def test_private_ranking_after_eligibility(chat, app):
     result = await chat.send("show me lunch")
     assert "Dosa" in result["options"][0]["name"]
     assert all(d["veg_type"] == "veg" and "peanut" not in d["allergens"] for d in result["options"])
+
+
+def test_dish_before_allergy_is_not_an_unknown_ingredient():
+    text = "south indian food, i am allergic to milk"
+    assert constraints(text) == ({"exclude_allergens": ["dairy"]}, None)
+    assert recovery_search(text).query == "south indian"
+    assert recovery_search("show dosa without peanuts under 500").query == "dosa"
