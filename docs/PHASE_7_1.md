@@ -492,3 +492,27 @@ portions totaled ₹686. Decline took 1.13 seconds and returned to IDLE.
 No purchase, all four credits retained. No model evidence is claimed here.
 The phase remains open at 14/54 provider attempts. Resume at unseen index 5
 only after confirming capacity beyond the judge reserve.
+
+### Open-ended cravings and multiple items
+
+Codex extended literal search to “something” followed by a catalogue term.
+Explicit selection can reach preview for a matching name. Unknown names
+and unsupported tastes never authorize a substitute. No v1 dish name
+contains “sour” or “soup”. The dish data has spice levels but no acidity
+or serving temperature field. No spelling correction can establish that a
+missing item is available.
+
+For combined orders the graph reads the basket and the eligible menu over
+MCP. It compares up to eight phrases by restaurant and reports individual
+matches only. It cannot infer a combined quote from separate prices or
+atomically add several new dishes with one current MCP operation. The user
+can assemble them in Explore. No item is silently added or confirmed.
+“Under 45 mins” sets a maximum of 44 whole minutes. The spice of one
+requested item does not become a filter on every other dish.
+
+Regression testing exposed two parsing errors with comma-separated
+restrictions and a false negative from looking at only five ranked items.
+The parser separates restriction clauses and matching uses the full eligible
+result locally without sending it to a provider. All three failing cases
+passed on the focused rerun. Run the chat, agent conversations and agent
+MCP tests on disposable PostgreSQL. These are controlled tests only.
