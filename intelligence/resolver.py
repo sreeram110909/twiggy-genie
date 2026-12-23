@@ -15,7 +15,7 @@ DIETS = ("jain", "veg", "eggetarian", "nonveg")
 ALLERGIES = {
     "peanut": r"peanuts?|groundnuts?|moongfali",
     "tree_nut": r"tree[ _-]?nuts?|almonds?|cashews?|walnuts?",
-    "dairy": r"dairy|milk|lactose|cheese",
+    "dairy": r"dairy|milk|lactose|cheese|doodh|dudh",
     "gluten": "gluten",
     "egg": "eggs?",
     "soy": "soy|soya",
@@ -66,7 +66,7 @@ def deterministic(text):
     text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
     if re.fullmatch(r"(?:under|below|up to|at most|budget|limit)\s*" + AMOUNT, text):
         return simple("limits")
-    if text in {"basket", "cart", "view cart", "show my cart", "what's in my basket", "my cart"}:
+    if text in {"basket", "cart", "show my basket", "view cart", "show my cart", "what's in my basket", "my cart"}:
         return simple("cart")
     if text in {
         "checkout",
@@ -117,23 +117,66 @@ def deterministic(text):
         return simple("menu", m[1])
 
 
+def recovery_search(text):
+    """Parse only a complete literal browse request. No edits, pronouns or guessing."""
+    m = re.fullmatch(
+        rf"(?:(?:please )?(?:show(?: me)?|find|get|order|add|mujhe) )?"
+        rf"(?:({NUMBER}) (?:portions? of )?)?([a-z]+(?: [a-z]+){{0,3}}?)"
+        rf"(?: please| dikhao| chahiye)?(?: (?:under|below|up to|at most) {AMOUNT})?", text
+    )
+    if not m or re.search(
+        r"\b(no|not|nahi|avoid|without|bina|except|more|and|aur|or|only|from|for|instead|"
+        r"replace|remove|switch|confirm|cancel|it|that|same|one|other|do|spicy|less|cheaper|"
+        r"first|second|last|with|under|budget|minutes|extra|change|allergy|free)\b", m[2]
+    ):
+        return None
+    query = food_query(m[2])
+    if query and query == m[2]:
+        return simple("search", query, number(m[1]) if m[1] else 1)
+
+
+def unknown_exclusion(scope):
+    # A recognized ingredient must not hide an unsupported one in a list.
+    known = "|".join(ALLERGIES.values())
+    if not re.search(r"\b(?:without|avoid|exclude|no|bina|allergic to)\b", scope):
+        return False
+    for part in re.split(r"\s+(?:or|and|aur|ya)\s+|,\s*", scope):
+        if re.fullmatch(r"(?:(?:i am |i'm )?(?:veg(?:etarian)?|jain|nonveg|eggetarian)|spicy|mild)", part):
+            continue
+        if re.match(r"^(?:under|below|within|up to|in |before|at most|\d)", part):
+            continue
+        if not re.search(rf"\b(?:{known})\b", part):
+            return True
+    return False
+
+
 def constraints(text):
     requested = {}
     problem = None
     diets = re.sub(r"non[ -]?veg(?:etarian)?", "nonveg", text)
-    for diet in DIETS:
-        if re.search(r"\b" + ("veg(?:etarian)?" if diet == "veg" else diet) + r"\b", diets):
-            requested["diet"] = diet
-            break
+    diets = re.sub(r"\bvegetarian\b", "veg", diets)
+    mentioned = [d for d in DIETS if re.search(rf"\b{d}\b", diets)]
+    if len(mentioned) > 1 or re.search(
+        r"\bveg\b.*\b(?:and|aur|plus)\b.*\b(?:chicken|mutton|fish|prawn)\b|"
+        r"\b(?:chicken|mutton|fish|prawn)\b.*\b(?:and|aur|plus)\b.*\bveg\b", diets
+    ):
+        problem = "Let's choose one dish at a time from the same restaurant. Which dish first?"
+    elif mentioned:
+        requested["diet"] = mentioned[0]
+    # A negative price comparison isn't an ingredient exclusion.
+    text = re.sub(r"\b(?:no more than|not more than|don't want to spend more than)\b", "at most", text)
+    text = re.sub(r"((?:₹|rs)?\s*\d+(?:\.\d+)?) se (?:zyada|jada) nahi\b", r"at most \1", text)
+    text = re.sub(r"\b(1|one|two|three|four|five|six|seven|eight|nine) hundred\b",
+                  lambda m: str(number(m[1]) * 100), text)
     if re.search(r"\bvegan\b", text):
         problem = "Vegan ingredients cannot be verified from these labels. Which supported restrictions should I use?"
     negative = re.search(
-        r"allerg|without|exclude|avoid|\bno\b|[- ]free\b|nahi|bilkul|can't eat", text
+        r"allerg|without|exclude|avoid|\bno\b|[- ]free\b|nahi|bilkul|can't eat|\bbina\b|\bmat (?:daal|dal)", text
     )
     if negative:
         scope = (
             text[negative.start() :]
-            if negative[0] in {"without", "exclude", "avoid", "no", "can't eat"}
+            if negative[0] in {"without", "exclude", "avoid", "no", "bina", "can't eat"}
             else text
         )
         exclusions = []
@@ -144,7 +187,7 @@ def constraints(text):
             requested["exclude_allergens"] = sorted(exclusions)
         if re.search(r"\bnuts?\b", re.sub(r"tree[ _-]?nuts?", "", text)):
             problem = NUT_QUESTION
-        elif not exclusions:
+        elif not exclusions or unknown_exclusion(scope):
             problem = ALLERGY_QUESTION
     minutes = r"(?:(under|below|less than) )?(\d+)\s*(?:minutes?|mins?|minut)\b"
     if m := re.search(minutes, text):
@@ -205,6 +248,10 @@ def target(items, text, last=None):
     explicit = [i for i in items if i["dish_id"].lower() in text]
     if explicit or re.search(DISH, text):
         return explicit[0] if len(explicit) == 1 else None
+    ordinals = {"first": 0, "pehla": 0, "second": 1, "dusra": 1, "third": 2}
+    refs = [v for key, v in ordinals.items() if re.search(rf"\b{key}\b", text)]
+    if refs:
+        return items[refs[0]] if len(refs) == 1 and refs[0] < len(items) else None
     tokens = set(re.findall(r"\w+", text)) - {
         "it",
         "the",

@@ -13,6 +13,8 @@ NO = {
     "no thanks",
     "no thank you",
     "decline",
+    "abhi order mat karo",
+    "order mat karo",
     "don't order",
     "do not order",
     "nahi",
@@ -346,7 +348,7 @@ def with_cart(t, data):
     if not 1 <= q <= 99:
         ask(t, "How many portions would you like, from 1 to 99?", "quantity")
         return
-    if action in {"set", "remove", "replace"} or (action == "add" and "more" in t.text):
+    if action in {"set", "remove", "replace"} or (action == "add" and re.search(r"\bmore\b(?! than)", t.text)):
         line = target(items, t.text, m.last_dish)
         if not line:
             m.proposal = dict(operation=action, quantity=q)
@@ -412,6 +414,12 @@ def discovered(t, data):
         category=p.get("category"),
         fast=p.get("fast"),
     )
+    if t.recovery:
+        choices = [d for d in choices if t.query in d["name"].casefold()]
+        if not choices:
+            clear(t)
+            ask(t, "I couldn't verify a match. Which dish should I search for?")
+            return
     if not choices:
         if t.cart["items"] and p["operation"] != "switch" and not t.choice and t.calls < 6:
             return search(

@@ -20,6 +20,7 @@ from .resolver import (
     constraints,
     deterministic,
     food_query,
+    recovery_search,
     simple,
     tighten,
 )
@@ -51,6 +52,7 @@ class Turn:
     cart: dict = field(default_factory=dict)
     proposal: dict = field(default_factory=dict)
     choice: dict | None = None
+    recovery: bool = False
     auto: bool = False
     prefix: str = ""
     answer: str = ""
@@ -159,6 +161,15 @@ async def understand(state: Flow):
         try:
             t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)
         except Unavailable as exc:
+            # Recover only by browsing. Never reinterpret a pending edit as a fresh order.
+            if str(exc) in ("rejected", "timeout", "temporary", "rate_limit") and not (
+                t.thread.confirmation or t.m.question or t.m.proposal or t.m.unresolved_allergy
+            ):
+                t.intent = recovery_search(t.text)
+                if t.intent:
+                    t.recovery = True
+                    t.prefix = "Language service unavailable. Please check these matches before selecting."
+                    return state
             if str(exc) in ("user_quota", "provider_quota", "rate_limit"):
                 t.problem = "Live language limit reached. You can still choose dishes in Explore and review your basket."
             else:
@@ -199,6 +210,8 @@ def resolve(state: Flow):
         ):
             # A missing query must not silently broaden a concrete request.
             t.problem = "Which dish name should I search for?"
+    if i.intent == "add" and re.match(r"^(?:please )?(?:show|find|list|browse|recommend)\b", t.text):
+        t.intent = i = i.model_copy(update={"intent": "search"})
     if i.intent == "replace" and i.preference in ("milder", "cheaper"):
         t.query = None
     if (
@@ -238,6 +251,8 @@ def decide(state: Flow):
 async def execute(state: Flow):
     t = state["turn"]
     name, t.args = t.next_call
+    if t.recovery and name not in {"view_cart", "search_restaurants"}:
+        raise RuntimeError("Search recovery is read-only")
     if name in WRITES:
         t.m.operation = Operation(name=name, arguments=t.args)
         await t.persist(t.thread, False)
