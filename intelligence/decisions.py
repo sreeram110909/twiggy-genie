@@ -415,6 +415,53 @@ def with_cart(t, data):
     )
 
 
+def combined_menu(t, data, choices):
+    """Find a complete single-restaurant basket. Only MCP can quote and commit it."""
+    clear(t)
+    if data["status"] not in {"ok", "no_match"}:
+        t.answer = reason(data)
+        return
+    if data["status"] == "ok" and data.get("version") != t.m.version:
+        t.answer = reason({"status": "stale_cart"})
+        return
+    menus = {}
+    for dish in choices:
+        menus.setdefault(dish["restaurant_id"], []).append(dish)
+    terms = t.requested_foods[:8]
+    patterns = [re.compile(rf"\b{re.escape(term.removesuffix('s'))}s?\b", re.I) for term in terms]
+    found = {}
+    best = None
+    for menu in menus.values():
+        selected = []
+        for index, pattern in enumerate(patterns):
+            matches = [d for d in menu if pattern.search(d["name"])]
+            if matches:
+                found.setdefault(index, matches[0]["name"])
+                selected.append(min(matches, key=lambda d: Decimal(d["unit_price"])))
+        if len(selected) != len(t.requested_foods):
+            continue
+        if not t.additions:
+            t.answer = (t.prefix + " " + selected[0]["restaurant"] +
+                        " has individual matches for each item. Your basket is unchanged.").strip()
+            return
+        if len({d["dish_id"] for d in selected}) != len(selected):
+            continue
+        cost = sum(Decimal(d["unit_price"]) * line.quantity
+                   for d, line in zip(selected, t.additions, strict=True))
+        if best is None or cost < best[0]:
+            best = cost, selected
+    if best:
+        first, *others = best[1]
+        name, args = edit(t, dict(operation="add", quantity=t.additions[0].quantity), first["dish_id"])
+        args["additional_dish_ids"] = [d["dish_id"] for d in others]
+        args["additional_quantities"] = [line.quantity for line in t.additions[1:]]
+        return name, args
+    available = "Individual matches: " + ", ".join(dict.fromkeys(found.values())) + ". " if found else ""
+    t.answer = (t.prefix + " " + available + "I couldn’t verify the full combination at one restaurant under your limits. "
+                "Menus list spice levels, but not every flavour or serving temperature. "
+                "Nothing was added. You can build the basket in Explore.").strip()
+
+
 def discovered(t, data):
     p = t.proposal
     choices = candidates(
@@ -428,29 +475,7 @@ def discovered(t, data):
         limit=None if t.requested_foods else 5,
     )
     if t.requested_foods:
-        clear(t)
-        if data["status"] not in {"ok", "no_match"}:
-            t.answer = reason(data)
-            return
-        # Search results price each addition separately, never the combined order.
-        common = {d["restaurant_id"] for d in choices}
-        found = []
-        for term in t.requested_foods[:8]:
-            pattern = re.compile(rf"\b{re.escape(term)}s?\b", re.I)
-            matches = [d for d in choices if pattern.search(d["name"])]
-            common.intersection_update(d["restaurant_id"] for d in matches)
-            if matches:
-                found.append(matches[0]["name"])
-        if common and len(t.requested_foods) <= 8:
-            restaurant = next(d["restaurant"] for d in choices if d["restaurant_id"] in common)
-            t.answer = (f"{restaurant} has individual matches for each item. Add them one at a time in Explore "
-                        "to check the combined total and delivery time. Your basket is unchanged.")
-        else:
-            available = "Individual matches: " + ", ".join(dict.fromkeys(found)) + ". " if found else ""
-            t.answer = (available + "I couldn’t verify the full combination at one restaurant under your limits. "
-                        "Menus list spice levels, but not every flavour or serving temperature. "
-                        "Nothing was added. You can build the basket in Explore.")
-        return
+        return combined_menu(t, data, choices)
     if t.recovery or (t.delegated and t.query):
         cuisines = {r["restaurant_id"]: r["cuisine"].casefold() for r in data.get("restaurants", [])}
         stem = t.args["query"]

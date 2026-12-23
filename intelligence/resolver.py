@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from business_logic.recommendations import similar, sweet
 
-from .schemas import Intent
+from .schemas import FoodLine, Intent
 
 NUT_QUESTION = "Should I exclude peanuts, tree nuts, or both?"
 ALLERGY_QUESTION = (
@@ -80,9 +80,52 @@ def order_body(text):
     return match.groups() if match else ("", "")
 
 
+def food_lines(terms):
+    """Parse only literal portions. The model cannot choose arbitrary counts."""
+    if not 2 <= len(terms) <= 8:
+        return ()
+    lines = []
+    for term in terms:
+        term = re.sub(r"^pair of ", "2 ", term)
+        match = re.fullmatch(
+            rf"(?:({NUMBER}) (?:portions? of |plates? of |plates? )?)?([a-z][a-z -]{{1,99}})", term
+        )
+        if not match:
+            return ()
+        count = number(match[1]) if match[1] else 1
+        if not 1 <= count <= 99:
+            return ()
+        lines.append(FoodLine(query=match[2], quantity=count))
+    return tuple(lines)
+
+
+def verified_foods(text, lines):
+    """Require model phrases in order, from distinct spans of the original request."""
+    if not 2 <= len(lines) <= 8:
+        return ()
+    end = 0
+    for line in lines:
+        if not re.fullmatch(r"[a-z][a-z -]{1,99}", line.query) or not 1 <= line.quantity <= 99:
+            return ()
+        match = re.compile(rf"\b{re.escape(line.query)}\b").search(text, end)
+        if not match:
+            return ()
+        end = match.end()
+    return tuple(line.query for line in lines)
+
+
+def strip_bound_exclusion(text):
+    known = "|".join(ALLERGIES.values())
+    # Strip only a complete recognized exclusion. Its binding limit is already saved.
+    return re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|up to|at most) |$)", "", text)
+
+
 def combined_order(text):
-    """Keep a list of requested foods together for one read-only availability check."""
+    """Keep conjunctions intact until every requested item has been checked."""
     body, _ = order_body(text)
+    if not body:
+        match = re.match(r"^(?:i would like|i'd like|i want|please get|mujhe|can i get|show me|find me) (.+)$", text)
+        body = match[1] if match else ""
     if not body or re.search(r"\b(?:if|unless|instead|except|or|cancel|confirm|replace|remove)\b", body):
         return ()
     parts = re.split(r"\s*(?:,(?!\d)|\b(?:and|aur|plus|along with)\b)\s*", body)
@@ -96,7 +139,12 @@ def combined_order(text):
         if re.fullmatch(r"(?:veg(?:etarian)?|non[ -]?veg(?:etarian)?|jain|eggetarian)", part):
             continue
         part = re.sub(r"^(?:also |that |one |a |an |something )+", "", part)
-        part = re.sub(r"\b(?:under|below|up to|at most|within) .*", "", part).strip()
+        part = re.sub(
+            rf"\b(?:under|below|up to|at most) *{AMOUNT}(?: (?:minutes?|mins?))?(?= |$)", "", part
+        ).strip()
+        part = strip_bound_exclusion(part)
+        part = re.sub(r" (?:please|chahiye|kar do)$", "", part)
+        part = re.sub(r" (?:in|within) [0-9]+ (?:mins?|minutes?)$", "", part)
         if part and not re.fullmatch(r"(?:it )?(?:(?:must|should) )?(?:come|arrive|be delivered)|also", part):
             terms.append(part)
     if len(terms) == 2 and terms[-1] in {"spicy", "mild", "light"}:
@@ -182,9 +230,7 @@ def deterministic(text):
 def recovery_search(text):
     """Parse only a complete literal browse request. No edits, pronouns or guessing."""
     text = re.sub(r"^((?:(?:i need|i want|show me|find me|order|add) )?)something ", r"\1", text)
-    known = "|".join(ALLERGIES.values())
-    # Strip only a complete recognized exclusion. Its binding limit is already saved.
-    text = re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|up to|at most) |$)", "", text)
+    text = strip_bound_exclusion(text)
     m = re.fullmatch(
         rf"(?:(?:can|could|would) (?:you|i) )?(?:(?:please )?(?:i want|i need|i'd like|show(?: me)?|find(?: me)?|get(?: me)?|bring me|order|add|mujhe|see) )?"
         rf"(?:({NUMBER}) (?:portions? of )?)?([a-z]+(?: [a-z]+){{0,3}}?)"

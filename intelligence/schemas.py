@@ -19,6 +19,12 @@ class Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class FoodLine(Strict):
+    model_config = ConfigDict(strict=True)
+    query: str
+    quantity: int
+
+
 class Intent(Strict):
     model_config = ConfigDict(strict=True)
     intent: Literal[
@@ -37,7 +43,7 @@ class Intent(Strict):
         "clarify",
         "unsupported",
     ]
-    query: str | None
+    query: str | list[FoodLine] | None
     reference: str | None
     quantity: int | None
     preference: Literal["spicy", "milder", "cheaper", "fast", "light", "none"]

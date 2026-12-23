@@ -21,13 +21,15 @@ from .resolver import (
     combined_order,
     constraints,
     deterministic,
+    food_lines,
     food_query,
     recovery_search,
     simple,
     tighten,
+    verified_foods,
 )
 from .responses import LABELS, public
-from .schemas import Intent, Operation, Thread
+from .schemas import FoodLine, Intent, Operation, Thread
 
 
 @dataclass
@@ -60,6 +62,7 @@ class Turn:
     auto: bool = False
     delegated: bool = False
     requested_foods: tuple[str, ...] = ()
+    additions: tuple[FoodLine, ...] = ()
     prefix: str = ""
     answer: str = ""
     next_call: tuple | None = None
@@ -108,10 +111,19 @@ async def understand(state: Flow):
     if not t.problem:
         t.delta, t.problem = constraints(t.text)
         t.requested_foods = combined_order(t.text)
+        if not t.problem and re.search(r"\b(?:order|add|get|bring)\b", t.text) and re.search(
+            r"\b(?:if|unless|either|or)\b", t.text
+        ):
+            t.problem = "Please choose the dishes and limits before I change your basket."
         t.intent = checkout_request(t.text)
         t.delegated = t.intent is not None
         if t.requested_foods:
-            t.intent = simple("search")
+            # Without consent, preserve local availability checks. A provider may
+            # interpret the whole request once but cannot authorize checkout.
+            t.intent = None
+            if t.provider is None:
+                t.intent = simple("search")
+                t.additions = food_lines(t.requested_foods)
         elif not t.intent:
             t.intent = deterministic(t.text)
     prior_allergy = t.m.unresolved_allergy
@@ -178,7 +190,26 @@ async def understand(state: Flow):
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
         try:
             t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)
+            if isinstance(t.intent.query, list):
+                foods = verified_foods(t.text, t.intent.query)
+                if not foods or t.intent.intent not in {"search", "add"} or t.intent.quantity is not None:
+                    t.problem = "I couldn't verify each dish and quantity. Please list them separately."
+                elif not t.requested_foods:
+                    # Natural paraphrase without an independently recognizable order:
+                    # show menu evidence only, never grant write access from AI alone.
+                    t.requested_foods = foods
+                elif t.intent.intent == "add" and tuple(t.intent.query) == food_lines(t.requested_foods):
+                    t.additions = tuple(t.intent.query)
+                elif t.intent.intent == "add":
+                    t.problem = "I couldn’t verify every item and quantity. Your basket is unchanged."
+            elif t.requested_foods:
+                # A single model suggestion must never replace a multi-item request.
+                t.intent = simple("search")
         except Unavailable as exc:
+            if t.requested_foods:
+                t.intent = simple("search")
+                t.prefix = "AI unavailable. I checked the menu only."
+                return state
             # Recover only by browsing. Never reinterpret a pending edit as a fresh order.
             if str(exc) in ("rejected", "timeout", "temporary", "rate_limit") and not (
                 t.thread.confirmation or t.m.question or t.m.proposal or t.m.unresolved_allergy
@@ -203,6 +234,10 @@ def resolve(state: Flow):
     t.followup = m.question is not None
     i = t.intent
     if t.requested_foods:
+        if t.text.startswith(("show me ", "find me ")):
+            t.additions = ()
+        if t.additions:
+            t.requested_foods = tuple(line.query for line in t.additions)
         # A modifier for one dish must not silently filter every other item.
         return state
     if re.search(r"\bspicy\b", t.text) and "less spicy" not in t.text and "kam spicy" not in t.text:

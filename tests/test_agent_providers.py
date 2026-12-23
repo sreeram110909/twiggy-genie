@@ -107,3 +107,31 @@ async def test_strict_model_quantity(quantity):
     from intelligence.schemas import Intent
     with pytest.raises(ValueError):
         Intent.model_validate(dict(simple("add").model_dump(), quantity=quantity))
+
+
+async def test_groq_multi_dish_structured_response(monkeypatch):
+    """Use the real SDK and schema with a controlled HTTP response."""
+    import httpx
+    import json
+
+    async def transport(self, request):
+        body = json.loads(request.content)
+        schema = body["response_format"]["json_schema"]["schema"]
+        assert any(branch.get("type") == "array" for branch in schema["properties"]["query"]["anyOf"])
+        answer = simple("add").model_dump()
+        answer["query"] = [{"query": "masala dosas", "quantity": 2},
+                           {"query": "idli sambar", "quantity": 1}]
+        return httpx.Response(200, json=dict(
+            id="controlled", model="openai/gpt-oss-20b",
+            choices=[dict(index=0, finish_reason="stop",
+                          message=dict(role="assistant", content=json.dumps(answer)))],
+        ))
+
+    monkeypatch.setenv("GROQ_API_KEY", "offline-test")
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
+    providers = Providers().for_event(AsyncMock())
+    providers.order = ("groq",)
+    providers.budget.reserve.return_value = None
+    intent = await providers.interpret("order two masala dosas and one idli sambar", "IDLE", [])
+    assert [(d.query, d.quantity) for d in intent.query] == [("masala dosas", 2), ("idli sambar", 1)]
+    providers.budget.reserve.assert_awaited_once()

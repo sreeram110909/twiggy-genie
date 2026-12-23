@@ -184,3 +184,16 @@ test("registered dessert search, explicit selection and checkout without AI", as
   ]);
   expect(messages.some((m) => m.ai_consent)).toBe(false);
 });
+
+test("a complete multi-dish request opens one review without placing the order", async ({ page }) => {
+  await account(page);
+  await send(page, "Could you order two masala dosas and one idli sambar under 1500, go to checkout");
+  const review = page.locator(".approval");
+  await expect(review.locator(".review-item")).toHaveCount(2);
+  await expect(review).toContainText(/2 × .*Masala Dosa/i);
+  await expect(review).toContainText(/1 × Idli Sambar/i);
+  await expect(page.locator(".tracking")).toHaveCount(0);
+  await review.getByLabel("Decline and close").click();
+  await expect(page.locator(".message").last()).toContainText("Confirmation declined.");
+  await expect(page.locator(".tracking")).toHaveCount(0);
+});

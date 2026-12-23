@@ -318,7 +318,95 @@ async def test_delegated_something_matches_named_dish(chat):
 
 
 async def test_combination_reports_matching_menu_without_partial_write(chat):
-    result = await chat.send("order masala dosa and idli sambar under 1500", ai_consent=False)
+    result = await chat.send("show me masala dosa and idli sambar under 1500", ai_consent=False)
     assert chat.tools() == ["view_cart", "search_restaurants"]
     assert "individual matches for each item" in result["messages"][-1]["text"]
     assert not result["preview"] and not result["order_id"]
+
+
+@pytest.mark.parametrize("consent", [True, False])
+async def test_multiple_portions_automatic_review(chat, app, consent):
+    from intelligence.resolver import simple
+    from intelligence.schemas import FoodLine
+
+    seen = []
+
+    async def interpret(text, state, metrics):
+        seen.append(text)
+        return simple("add", [FoodLine(query="masala dosa", quantity=2),
+                              FoodLine(query="idli sambar", quantity=1)])
+
+    app.state.providers.interpret = interpret
+    result = await chat.send("order two masala dosa and idli sambar under 1500", ai_consent=consent)
+    assert len(seen) == int(consent)
+    assert chat.tools() == ["view_cart", "search_restaurants", "add_to_cart", "preview_order"]
+    assert result["state"] == "AWAITING_CONFIRMATION" and not result["order_id"]
+    cart = result["preview"]["cart"]
+    assert cart["version"] == 1 and len(cart["items"]) == 2
+    assert any("Masala Dosa" in d["name"] and d["quantity"] == 2 for d in cart["items"])
+    assert any("Idli Sambar" in d["name"] and d["quantity"] == 1 for d in cart["items"])
+    assert (await chat.send("no"))["state"] == "IDLE"
+
+
+@pytest.mark.parametrize("failure", ["omitted", "invented", "count", "outage", "browse"])
+async def test_bad_multi_interpretation_never_writes(chat, app, failure):
+    from intelligence.providers import Unavailable
+    from intelligence.resolver import simple
+    from intelligence.schemas import FoodLine
+
+    async def interpret(text, state, metrics):
+        if failure == "outage":
+            raise Unavailable("timeout")
+        if failure == "omitted":
+            return simple("add", "masala dosa")
+        return simple("search" if failure == "browse" else "add", [
+            FoodLine(query="masala dosa", quantity=2 if failure == "count" else 1),
+            FoodLine(query="paneer" if failure == "invented" else "idli sambar", quantity=1),
+        ])
+
+    app.state.providers.interpret = interpret
+    result = await chat.send("order masala dosa and idli sambar under 1500")
+    assert not result["preview"] and "add_to_cart" not in chat.tools()
+    assert not (await chat.http.get("/api/chat")).json()["cart"]["items"]
+
+
+@pytest.mark.parametrize("message", [
+    "order masala dosa and idli sambar under 400",
+    "order masala dosa and idli sambar if there is a discount",
+    "order masala dosa or idli sambar",
+    "order masala dosa and lemon rice under 900",
+])
+async def test_unsafe_or_incomplete_combinations(chat, message):
+    result = await chat.send(message, ai_consent=False)
+    assert not result["preview"] and not result["order_id"]
+    assert not (await chat.http.get("/api/chat")).json()["cart"]["items"]
+
+
+async def test_multiple_dishes_require_one_fresh_approval(chat):
+    result = await chat.send("mujhe do masala dosa aur ek idli sambar chahiye", ai_consent=False)
+    assert len(result["preview"]["cart"]["items"]) == 2
+    placed = await chat.send(action="approve", decision_id=result["decision_id"])
+    assert placed["order_id"] and chat.tools() == ["place_order"]
+    assert (await chat.send("yes"))["order_id"] == placed["order_id"]
+    assert not chat.tools()
+
+
+async def test_batch_keeps_existing_cart_and_binding_limits(chat):
+    before = await chat.send("add D0001", ai_consent=False)
+    await chat.send("no")
+    result = await chat.send(
+        "order medu vada and idli sambar without dairy under 1500", ai_consent=False
+    )
+    cart = result["preview"]["cart"]
+    assert len(cart["items"]) == 3
+    assert cart["version"] == before["preview"]["cart"]["version"] + 1
+    assert cart["limits"]["strict_total"] and set(cart["limits"]["exclude_allergens"]) == {"dairy", "peanut"}
+    assert any(d["dish_id"] == "D0001" and d["quantity"] == 1 for d in cart["items"])
+
+
+async def test_high_value_batch_requires_separate_approval(chat):
+    preview = await chat.send("order five masala dosa and four idli sambar under 3000", ai_consent=False)
+    assert preview["preview"]["high_value"]
+    challenge = await chat.send("yes")
+    assert challenge["state"] == "AWAITING_HIGH_VALUE_APPROVAL" and not challenge["order_id"]
+    assert (await chat.send("no"))["state"] == "IDLE"
