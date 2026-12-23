@@ -8,7 +8,6 @@ import logging
 import os
 import subprocess
 import time
-import zipfile
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -20,24 +19,11 @@ from interfaces.chat_schemas import ChatEvent
 from interfaces.main import create_app
 from persistence.models import Address, Order, OrderItem
 from persistence.seed import DATASET_SHA256
+from .catalogue import load, verify
 from .genie import scenario
 from .profiles import evaluation_profile
 from .reporting import summarize
 from .scoring import check_turn
-
-
-def load(archive):
-    if hashlib.sha256(archive.read_bytes()).hexdigest() != DATASET_SHA256:
-        raise ValueError("Wrong dataset")
-    with zipfile.ZipFile(archive) as z:
-
-        def records(name):
-            return json.loads(
-                z.read(next(p for p in z.namelist() if Path(p).name == name + ".json"))
-            )
-
-        rs = {r["id"]: r for r in records("restaurants")}
-        return records("intents"), {d["id"]: (d, rs[d["restaurant_id"]]) for d in records("dishes")}
 
 
 async def observed(app, owner):
@@ -141,6 +127,8 @@ async def main(args):
         "127.0.0.1",
     ):
         raise ValueError("Local disposable database required")
+    if args.archive.is_dir():
+        verify(args.archive)
     remaining = args.free
     last = 0
 

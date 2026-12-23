@@ -66,3 +66,16 @@ async def test_private_scoring(app, dataset, monkeypatch):
         (12.9, 77.5),
     )
     assert errors == {"budget", "price", "eta"}
+
+
+def test_extracted_catalogue(dataset, db, tmp_path):
+    from evaluation.catalogue import FILES, load, verify
+
+    verify(dataset)
+    cases, dishes = load(dataset)
+    assert len(cases) == 40 and len(dishes) == 3000
+    for name in FILES:
+        (tmp_path / name).write_bytes((dataset / name).read_bytes())
+    (tmp_path / "intents.json").write_text("[]")
+    with pytest.raises(ValueError, match="intents.json"):
+        load(tmp_path)

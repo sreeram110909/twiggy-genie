@@ -27,3 +27,4 @@ node_modules/
 /presentation/dist/
 /presentation/test-results/
 /presentation/playwright-report/
+/twiggy_genie_v1 [0-9]*/
