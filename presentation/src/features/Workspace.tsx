@@ -205,7 +205,7 @@ export function Workspace({ session }: { session: AccessState }) {
                           ? "You’ve used your AI credits"
                           : "AI is unavailable"}
                       </b>
-                      <p>Order without AI in Explore.</p>
+                      <p>Ask for desserts or order in Explore without AI.</p>
                     </div>
                     <Link className="button orange" to="/explore">
                       Explore menu

@@ -1044,3 +1044,14 @@ progress::-webkit-progress-value {
     font-size: 14px;
   }
 }
+.dock .ai-consent {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.ai-consent input {
+  flex-shrink: 0;
+}

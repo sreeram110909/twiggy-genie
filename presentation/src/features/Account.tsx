@@ -29,7 +29,7 @@ export function Account({ g }: { g: Genie }) {
             (g.session.remaining_inference_turns === 1
               ? " AI credit left."
               : " AI credits left.")
-          : "Guided commands and basket controls are available. Sign out to try the separate synthetic demo."}
+          : "Try “show desserts” in Genie or order manually in Explore."}
       </p>
       {g.session.can_manage_mcp_tokens && (
         <Link className="row" to="/profile/connections">

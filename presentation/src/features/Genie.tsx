@@ -2,6 +2,7 @@ import { Tracking } from "./Orders";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
+  CakeSlice,
   Send,
   Plus,
   CheckCircle2,
@@ -439,7 +440,7 @@ function Greeting({ g }: { g: Genie }) {
         craving tonight?
       </>
     );
-  const live = g.session.inference_status === "available";
+  const live = g.aiReady;
   const chips = live
     ? [
         {
@@ -455,7 +456,10 @@ function Greeting({ g }: { g: Genie }) {
         { Icon: Leaf, text: "Vegetarian", draft: "Show me vegetarian dishes" },
         { Icon: Flame, text: "Spicy", draft: "Find something spicy" },
       ]
-    : [{ Icon: MessageCircleMore, text: "My cart", draft: "cart" }];
+    : [
+        { Icon: MessageCircleMore, text: "My cart", draft: "cart" },
+        { Icon: CakeSlice, text: "Desserts", draft: "Show desserts" },
+      ];
   return (
     <div className="intro">
       <div className="greeting">
@@ -464,7 +468,7 @@ function Greeting({ g }: { g: Genie }) {
         <p>
           {live
             ? "Tell me your cravings, budget and delivery time."
-            : "Choose dishes in Explore or use a guided command."}
+            : "Ask for something sweet or spicy, or browse Explore."}
         </p>
         <Link className="mobile" to="/profile">
           {g.profile.addresses.find((a) => a.is_default)?.label} ·{" "}
@@ -626,9 +630,9 @@ export function Composer({ g }: { g: Genie }) {
             maxLength={1500}
             value={g.draft}
             placeholder={
-              g.session.inference_status === "available"
+              g.aiReady
                 ? "Ask Genie for anything…"
-                : "Try cart, my usual or preview"
+                : "Try “I need something sweet” or “cart”"
             }
             aria-label="Message Genie"
             autoComplete="off"
@@ -647,13 +651,20 @@ export function Composer({ g }: { g: Genie }) {
           <Send />
         </button>
       </form>
-      <p className="foot">
-        {g.session.inference_status === "available"
+      {g.session.account_kind === "registered" && g.session.live_inference_allowed ? (
+        <label className="check ai-consent">
+          <input type="checkbox" checked={g.aiConsent}
+            onChange={(event) => g.setAiConsent(event.target.checked)} />
+          <span><b>Enable AI chat</b> · I’m 18+, eligible in India and using sample details only.
+            I agree Groq or Gemini may process, retain or review my filtered messages.</span>
+        </label>
+      ) : <p className="foot">
+        {g.aiReady
           ? g.snapshot.conversation.messages.length
             ? "You can also add dishes in Explore without using AI credits."
             : "Try “Spicy veg under ₹300, within 30 min. No peanuts.”"
           : "Guided commands and manual ordering use no AI credits."}
-      </p>
+      </p>}
     </>
   );
 }

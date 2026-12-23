@@ -51,6 +51,9 @@ export type AccessState = Session & { offset: number };
 export function useGenie(session: AccessState) {
   const client = useQueryClient(),
     navigate = useNavigate();
+  const [aiConsent, setAiConsent] = useState(false);
+  const optedIn = session.account_kind === "demo" || aiConsent;
+  const aiReady = optedIn && session.inference_status === "available";
   const [review, setReview] = useState(true);
   const [draftTaste, setTaste] = useState<Profile["taste"]>();
   const [live, update] = useReducer(reduce, empty),
@@ -120,6 +123,7 @@ export function useGenie(session: AccessState) {
         "/chat",
         {
           ...input,
+          ...("message" in input && aiConsent ? { ai_consent: true } : {}),
           event_id: crypto.randomUUID(),
           expected_revision: state.conversation.revision,
         },
@@ -184,6 +188,7 @@ export function useGenie(session: AccessState) {
   }
   return {
     session,
+    aiConsent, setAiConsent, aiReady,
     review,
     setReview,
     taste: draftTaste ?? profile.data?.taste ?? { likes: "", dislikes: "", spice: "" },

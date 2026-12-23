@@ -156,3 +156,31 @@ test("saved diet, filters, and mixed cart work without live AI", async ({
   await page.locator(".trace summary").last().click();
   await expect(page.locator(".trace[open]")).toContainText("preview_order");
 });
+
+test("registered dessert search, explicit selection and checkout without AI", async ({ page }) => {
+  await account(page);
+  const consent = page.getByRole("checkbox", { name: /Enable AI chat/ });
+  if (await consent.count()) {
+    await expect(consent).not.toBeChecked();
+    await consent.check();
+    await page.reload();
+    await expect(consent).not.toBeChecked();
+  }
+  const messages: Record<string, unknown>[] = [];
+  page.on("request", (req) => {
+    if (req.url().endsWith("/api/chat") && req.method() === "POST")
+      messages.push(req.postDataJSON());
+  });
+  await send(page, "i need something sweet");
+  const dish = page.locator(".option").first();
+  await expect(dish.locator("h3")).toContainText(/Custard|Jamun|Brownie|Rasmalai|Chikki/i);
+  await dish.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.locator(".approval")).toBeVisible();
+  await expect(page.locator(".tracking")).toHaveCount(0);
+  await page.locator(".approval .orange").click();
+  await expect(page.locator(".tracking")).toBeVisible();
+  expect(messages.map((m) => m.action ?? m.message)).toEqual([
+    "i need something sweet", "select", "approve",
+  ]);
+  expect(messages.some((m) => m.ai_consent)).toBe(false);
+});
