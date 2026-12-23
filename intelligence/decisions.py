@@ -382,7 +382,7 @@ def with_cart(t, data):
             ),
         )
     category = None
-    if re.search(r"\bdesserts?\b", t.text):
+    if re.search(r"\b(?:desserts?|sweets?|meetha)\b", t.text):
         category = "dessert"
     elif intent.preference == "light" or re.search(r"\blight\b", t.text):
         category = "light"

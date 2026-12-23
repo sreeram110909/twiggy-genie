@@ -18,6 +18,7 @@ class Budget:
     token_id: UUID
     event_id: UUID
     scope: str = "web"
+    registered: bool = False
 
     async def reserve(self, provider):
         async with self.sessions.begin() as db:
@@ -66,8 +67,12 @@ class Budget:
             ).one()
             groq = provider == "groq"
             prefix = "GENIE_" + provider.upper()
+            cap = setting(prefix + "_RPD", 70 if groq else 14)
+            if self.registered and groq:
+                # Count every owner under the existing transaction lock.
+                cap -= max(22, setting("GENIE_JUDGE_RESERVE", 22))
             if (
-                daily >= setting(prefix + "_RPD", 70 if groq else 14)
+                daily >= cap
                 or recent >= setting(prefix + "_RPM", 6 if groq else 3)
                 or (
                     groq

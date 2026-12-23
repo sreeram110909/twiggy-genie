@@ -164,6 +164,7 @@ class Chat:
         body = dict(event_id=str(uuid4()), expected_revision=self.rev, **fields)
         if text is not None:
             body["message"] = text
+            body.setdefault("ai_consent", True)
         r = await self.http.post("/api/chat", json=body)
         assert r.status_code == 200, r.status_code
         self.events = [

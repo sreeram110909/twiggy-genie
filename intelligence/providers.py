@@ -71,6 +71,13 @@ class Providers:
         self.slot = asyncio.Semaphore(1)
         self.cooldown = {}
 
+    async def groq_capacity(self, response):
+        # External evaluations share this key but use a different database.
+        remaining = response.headers.get("x-ratelimit-remaining-requests", "")
+        if remaining.isdigit():
+            reserve = max(22, setting("GENIE_JUDGE_RESERVE", 22))
+            self.cooldown["registered"] = time.monotonic() + 86400 if int(remaining) <= reserve else 0
+
     def client(self, provider):
         if provider not in self.clients:
             from langchain.chat_models import init_chat_model
@@ -80,6 +87,8 @@ class Providers:
             hooks = {"request": [before_send]}
             if google and find_spec("aiohttp"):
                 raise RuntimeError("Gemini metering requires HTTPX")
+            if not google:
+                hooks["response"] = [self.groq_capacity]
             model = init_chat_model(
                 self.names[provider],
                 model_provider="google_genai" if google else "groq",
@@ -115,6 +124,9 @@ class Providers:
         result = "interpretation_failed"
         async with self.slot:
             for index, provider in enumerate(self.order):
+                if (provider == "groq" and getattr(self.budget, "registered", False)
+                        and self.cooldown.get("registered", 0) > time.monotonic()):
+                    raise Unavailable("provider_quota")
                 if self.cooldown.get(provider, 0) > time.monotonic():
                     continue
                 if (

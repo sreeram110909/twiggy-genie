@@ -169,6 +169,14 @@ async def revoke(token_id: UUID, request: Request, who: Principal = Depends(sess
         raise HTTPException(404, "Credential not found")
 
 
+def inference_enabled(who):
+    import os
+
+    if who.guest:
+        return who.demo and os.getenv("GENIE_TRY_ENABLED", "1") == "1"
+    return os.getenv("GENIE_REGISTERED_ENABLED", "1") == "1"
+
+
 async def session_info(request: Request, who: Principal = Depends(session)):
     """Owner-only hints. Only the dispatch ledger can actually reserve capacity."""
     import os
@@ -179,7 +187,7 @@ async def session_info(request: Request, who: Principal = Depends(session)):
 
     state = request.app.state
     providers = getattr(state, "providers", None)
-    enabled = who.demo and (not who.guest or os.getenv("GENIE_TRY_ENABLED", "1") == "1")
+    enabled = inference_enabled(who)
     configured = providers and any(
         os.getenv(k.upper() + "_API_KEY", "").strip() for k in providers.order
     )

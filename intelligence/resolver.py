@@ -66,6 +66,13 @@ def deterministic(text):
     text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
     if re.fullmatch(r"(?:under|below|up to|at most|budget|limit)\s*" + AMOUNT, text):
         return simple("limits")
+    # Match whole browse requests only. Leave edits and compound requests to the graph.
+    if re.fullmatch(
+        r"(?:(?:please )?(?:i need|i want|i'd like|show(?: me)?|find(?: me)?|recommend|mujhe) )?"
+        r"(?:something sweet|sweets?|desserts?|a dessert|kuch meetha|something light|something spicy)"
+        rf"(?: please| dikhao| chahiye)?(?: (?:under|below|up to|at most) {AMOUNT})?", text
+    ):
+        return simple("search")
     if text in {"basket", "cart", "show my basket", "view cart", "show my cart", "what's in my basket", "my cart"}:
         return simple("cart")
     if text in {

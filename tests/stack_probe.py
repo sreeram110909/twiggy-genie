@@ -221,7 +221,6 @@ async def main():
                 )
             ).status_code == 201
             assert (await client.post("/api/auth/login", json=credentials)).status_code == 204
-            os.environ["GENIE_DEMO_USERNAME"] = credentials["username"]
             # Patch only the external provider I/O. Real LangChain adapters and MCP.
             value = json.dumps(
                 dict(
@@ -265,7 +264,7 @@ async def main():
                                 json=dict(
                                     event_id=str(uuid4()),
                                     expected_revision=revision,
-                                    message=message,
+                                    message=message, ai_consent=True,
                                 ),
                             ),
                             other.post("/api/auth/login", json=credentials),

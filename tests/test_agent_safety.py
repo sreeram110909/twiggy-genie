@@ -53,7 +53,7 @@ async def test_turn_deadline_during_search_releases_claim_and_credential(chat, a
     app.state.providers.interpret = stalled_model
     app.state.turn_timeout = 2
     user = await owner(app, chat)
-    event = dict(event_id=str(uuid4()), expected_revision=0, message="show me a spicy dosa")
+    event = dict(event_id=str(uuid4()), expected_revision=0, ai_consent=True, message="show me a spicy dosa")
     response = await chat.http.post("/api/chat", json=event)
     assert "event: progress" in response.text and "event: recoverable_error" in response.text
     assert "event: tool_started" not in response.text
@@ -152,7 +152,7 @@ async def test_interrupted_restriction_cannot_authorize_old_receipt(chat, app):
 
     app.state.providers.interpret = crash
     event = dict(
-        event_id=str(uuid4()), expected_revision=1, message="now keep it under 300, no soy"
+        event_id=str(uuid4()), expected_revision=1, ai_consent=True, message="now keep it under 300, no soy"
     )
     assert "recoverable_error" in (await chat.http.post("/api/chat", json=event)).text
     result = (await chat.http.get("/api/chat")).json()["conversation"]
@@ -177,7 +177,7 @@ async def test_logout_during_inference(chat, app, db):
         return simple("add")
 
     app.state.providers.interpret = logout
-    event = dict(event_id=str(uuid4()), expected_revision=0, message="add D2114 under 300")
+    event = dict(event_id=str(uuid4()), expected_revision=0, ai_consent=True, message="add D2114 under 300")
     response = await chat.http.post("/api/chat", json=event)
     assert "recoverable_error" in response.text and "cart_updated" in response.text
     with db.connect() as c:

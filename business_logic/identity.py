@@ -1,7 +1,6 @@
 """Passwords are slow to guess. Session and MCP credentials are random and revocable."""
 
 import hashlib
-import os
 import re
 import secrets
 from contextlib import asynccontextmanager
@@ -211,15 +210,9 @@ class Identity:
         if not re.fullmatch(r"[A-Za-z0-9_-]{43}", raw):
             return None
         query = select(AuthToken.user_id, AuthToken.id)
-        demo = os.getenv("GENIE_DEMO_USERNAME", "").strip().lower()
         if scope == "web":
             grant = AuthToken.demo_inference_until
             active = grant.is_not(None) & (grant > func.clock_timestamp())
-            if demo:
-                query = query.join(User, User.id == AuthToken.user_id)
-                active = active | (
-                    (User.login_identifier == demo) & (User.account_type == "registered")
-                )
             query = query.add_columns(active, grant.is_not(None))
         async with self.sessions() as db:
             row = (

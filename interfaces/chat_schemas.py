@@ -16,6 +16,7 @@ class ChatEvent(Input):
     basket_edit: BasketEdit | None = None
     event_id: UUID
     expected_revision: int = Field(strict=True, ge=0)
+    ai_consent: bool = Field(default=False, strict=True)
     message: str | None = Field(default=None, min_length=1, max_length=1500)
     action: Literal["approve", "decline", "select", "retry"] | None = None
     decision_id: UUID | None = None
@@ -27,6 +28,8 @@ class ChatEvent(Input):
             if self.model_fields_set - {"basket_edit", "event_id", "expected_revision"}:
                 raise ValueError("Send a basket edit separately")
             return self
+        if self.ai_consent and not self.message:
+            raise ValueError("Consent applies only to a message")
         if bool(self.action) == bool(self.message and self.message.strip()):
             raise ValueError("Supply exactly one action or message")
         if bool(self.action) != bool(self.decision_id) or (self.action == "select") != (

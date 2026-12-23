@@ -332,3 +332,25 @@ async def test_order_events_and_history_belong_to_one_session(demo):
     assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
     assert not (await demo.get("/api/orders")).json()["orders"]
     assert (await demo.get(f"/api/orders/{key}/events")).status_code == 404
+
+
+async def test_registered_reserve_does_not_block_demo(demo, app, monkeypatch):
+    from business_logic.inference import Budget
+
+    assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
+    who = await app.state.identity.resolve(demo.cookies[app.state.cookie], "web")
+    monkeypatch.setenv("GENIE_GROQ_RPD", "999999")
+    monkeypatch.setenv("GENIE_JUDGE_RESERVE", "999999")
+    for key in ("RPM", "TPM", "TPD"):
+        monkeypatch.setenv("GENIE_GROQ_" + key, "999999")
+    args = app.state.identity.sessions, who.user_id, who.token_id, uuid4()
+    assert await Budget(*args, registered=True).reserve("groq") == "provider_quota"
+    assert await Budget(*args).reserve("groq") is None
+    import httpx
+    from intelligence.providers import Unavailable
+
+    providers = app.state.providers
+    await providers.groq_capacity(httpx.Response(200, headers={"x-ratelimit-remaining-requests": "22"}))
+    bound = providers.for_event(Budget(*args, registered=True))
+    with pytest.raises(Unavailable, match="provider_quota"):
+        await bound.interpret("lunch", "IDLE", [])

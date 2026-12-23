@@ -20,7 +20,7 @@ from intelligence.schemas import Thread
 from persistence import conversations
 from persistence.database import setting
 
-from .auth import browser, session
+from .auth import browser, inference_enabled, session
 from .chat_schemas import ChatEvent
 from .limits import JsonRoute
 
@@ -108,10 +108,10 @@ async def chat(event: ChatEvent, request: Request, who: Principal = Depends(sess
     app.state.limits.check("chat")
     app.state.limits.check("chat_user", who.user_id)
     provider = None
-    if who.demo and (not who.guest or os.getenv("GENIE_TRY_ENABLED", "1") == "1"):
-        provider = app.state.providers.for_event(
-            Budget(app.state.identity.sessions, who.user_id, who.token_id, event.event_id)
-        )
+    if inference_enabled(who) and (who.guest or event.ai_consent):
+        budget = Budget(app.state.identity.sessions, who.user_id, who.token_id,
+                        event.event_id, registered=not who.guest)
+        provider = app.state.providers.for_event(budget)
     try:
         stream = await prepare_turn(app, who, event, delegated(app, who), provider)
     except conversations.Conflict as exc:

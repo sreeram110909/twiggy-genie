@@ -118,8 +118,85 @@ async def test_inference_fails_closed_only_for_model_calls(app, chat, monkeypatc
         raise AssertionError("Non-demo user must never hit either provider")
 
     app.state.providers.interpret = forbidden
-    result = await chat.send("find me a spicy lunch under 350")
+    result = await chat.send("find me a spicy lunch under 350", ai_consent=False)
     assert "synthetic demo" in result["messages"][-1]["text"]
     assert not chat.tools() and not chat.events[-1]["usage"]
     result = await chat.send("add D2114")
     assert result["preview"]["cart"]["total"] == "272.00"
+
+
+async def test_registered_consent_is_explicit_per_message(chat, app, monkeypatch):
+    from intelligence.resolver import simple
+
+    seen = []
+
+    async def interpret(text, state, metrics):
+        seen.append(text)
+        return simple("search", "dosa")
+
+    app.state.providers.interpret = interpret
+    message = "Could you find a dosa for my lunch?"
+    body = dict(message=message, event_id=str(uuid4()), expected_revision=0)
+    for invalid in ("true", 1):
+        assert (await chat.http.post("/api/chat", json={**body, "ai_consent": invalid})).status_code == 422
+    assert (await chat.http.post("/api/chat", json=body)).status_code == 200
+    assert not seen
+    chat.rev = 1
+    assert (await chat.send(message, ai_consent=True))["options"]
+    await chat.send(message, ai_consent=False)
+    monkeypatch.setenv("GENIE_REGISTERED_ENABLED", "0")
+    await chat.send(message, ai_consent=True)
+    assert seen == [message.lower().rstrip("?")]
+
+
+@pytest.mark.parametrize("message", ["i need something sweet", "mujhe kuch meetha chahiye"])
+async def test_registered_sweet_order_without_inference(chat, app, message):
+    from business_logic.recommendations import sweet
+
+    async def forbidden(*args):
+        raise AssertionError("Simple food discovery should not need a model")
+
+    app.state.providers.interpret = forbidden
+    a = await chat.send(message)
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert a["options"] and all(sweet(d["name"]) and "peanut" not in d["allergens"]
+                                and d["veg_type"] == "veg" for d in a["options"])
+    b = await chat.send(action="select", option=1, decision_id=a["decision_id"])
+    assert b["preview"] and not b["order_id"]
+    assert b["preview"]["cart"]["items"][0]["dish_id"] == a["options"][0]["dish_id"]
+    placed = await chat.send(action="approve", decision_id=b["decision_id"])
+    assert placed["order_id"] and placed["state"] == "ORDER_PLACED"
+
+
+async def test_registered_metered_workflow_and_exhaustion(chat, app, monkeypatch):
+    from intelligence.providers import Providers
+    from intelligence.resolver import simple
+
+    calls = []
+
+    async def transport(self, request):
+        calls.append(request.url.host)
+        assert app.state.engine.pool.checkedout() == 0
+        return httpx.Response(200, headers={"x-ratelimit-remaining-requests": "30"}, json={
+            "id": "test", "model": "openai/gpt-oss-20b",
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {
+                "role": "assistant", "content": simple("search", "dosa").model_dump_json()
+            }}],
+            "usage": {"prompt_tokens": 500, "completion_tokens": 50, "total_tokens": 550},
+        })
+
+    monkeypatch.setenv("GROQ_API_KEY", "offline-test")
+    monkeypatch.setenv("GENIE_USER_RPD", "1")
+    for key in ("RPM", "RPD", "TPM", "TPD"):
+        monkeypatch.setenv("GENIE_GROQ_" + key, "999999")
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
+    app.state.providers = Providers()
+    app.state.providers.order = ("groq",)
+    first = await chat.send("What dosa can I get under 450?", ai_consent=True)
+    assert first["options"] and first["limits"]["max_total"] == "450"
+    assert (await chat.http.get("/api/session")).json()["inference_status"] == "exhausted"
+    stopped = await chat.send("Show me a mild rice dish", ai_consent=True)
+    assert "Explore" in stopped["messages"][-1]["text"] and not chat.tools()
+    after = await chat.send("i need something sweet")
+    assert after["options"] and after["limits"] == first["limits"]
+    assert calls == ["api.groq.com"]
