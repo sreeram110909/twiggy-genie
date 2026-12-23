@@ -16,6 +16,7 @@ from .resolver import (
     ALLERGY_QUESTION,
     DISH,
     NUT_QUESTION,
+    checkout_request,
     clean,
     constraints,
     deterministic,
@@ -56,6 +57,7 @@ class Turn:
     choice: dict | None = None
     recovery: bool = False
     auto: bool = False
+    delegated: bool = False
     prefix: str = ""
     answer: str = ""
     next_call: tuple | None = None
@@ -103,7 +105,10 @@ async def understand(state: Flow):
         return state
     if not t.problem:
         t.delta, t.problem = constraints(t.text)
-        t.intent = deterministic(t.text)
+        t.intent = checkout_request(t.text)
+        t.delegated = t.intent is not None
+        if not t.intent:
+            t.intent = deterministic(t.text)
     prior_allergy = t.m.unresolved_allergy
     if t.problem in (ALLERGY_QUESTION, NUT_QUESTION):
         t.m.unresolved_allergy = t.problem
@@ -157,7 +162,13 @@ async def understand(state: Flow):
         await t.persist(t.thread, False)
     if not t.intent and not t.problem:
         if t.provider is None:
-            t.problem = "Enable AI chat for complex requests using synthetic demo details only. You can also ask for desserts, type ‘cart’ or browse Explore."
+            # Without consent, a literal food request can still return read-only choices.
+            if not (t.thread.confirmation or t.m.question or t.m.proposal or t.m.unresolved_allergy):
+                t.intent = recovery_search(t.text)
+                if t.intent:
+                    t.recovery = True
+                    return state
+            t.problem = "Enable AI chat for complex requests using synthetic demo details only. You can also name a dish, type ‘cart’ or browse Explore."
             return state
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
         try:
@@ -173,7 +184,7 @@ async def understand(state: Flow):
                     t.prefix = "Language service unavailable. Please check these matches before selecting."
                     return state
             if str(exc) in ("user_quota", "provider_quota", "rate_limit"):
-                t.problem = "Live language limit reached. Try “show desserts”, type “cart” or order in Explore without credits."
+                t.problem = "Live language limit reached. Try a dish name, type “cart” or order in Explore without credits."
             else:
                 t.problem = "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
     return state

@@ -200,7 +200,7 @@ async def test_fallback_metering(app, demo, guest, monkeypatch, db):
         )
 
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
-    result = await send(demo, "order something spicy under 300")
+    result = await send(demo, "order something spicy that works for lunch under 300")
     records = rows(db, guest)
     assert [r[:2] for r in records] == [("gemini", "temporary"), ("groq", "ok")], (
         calls,
@@ -285,7 +285,7 @@ async def test_private_runner_reuses_workflow_and_never_grants_public_chat(demo,
     monkeypatch.setattr(app.state.providers, "interpret", model)
     run = await scenario(app, profile, live=True)
     event = ChatEvent(
-        event_id=uuid4(), expected_revision=0, message="order something spicy under 300"
+        event_id=uuid4(), expected_revision=0, message="order something spicy that works for lunch under 300"
     )
     events = await run(event)
     assert events[-1]["conversation"]["preview"]

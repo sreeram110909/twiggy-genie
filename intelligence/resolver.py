@@ -61,26 +61,43 @@ def simple(intent, query=None, quantity=None, reference=None, preference="none")
     )
 
 
-def deterministic(text):
-    """Only exact user commands can authorize a destructive operation."""
-    # Checkout wording can request a preview only. Never discard unknown qualifiers.
-    if re.fullmatch(
-        r"(?:please )?(?:order|add|get me|bring me) (?:something sweet|a dessert|dessert|kuch meetha)"
-        rf"(?: (?:under|below|up to|at most) {AMOUNT})?"
-        r"(?:[,.]? (?:please|anything is fine|you choose|don['’]?t ask(?: me)? anything|"
-        r"(?:just )?(?:directly )?go to (?:the )?(?:payment(?: page)?|checkout))){0,4}",
-        text,
-    ):
-        return simple("add")
-    text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
-    if re.fullmatch(r"(?:under|below|up to|at most|budget|limit)\s*" + AMOUNT, text):
-        return simple("limits")
-    # Match whole browse requests only. Leave edits and compound requests to the graph.
-    if re.fullmatch(
+def craving(text):
+    return re.fullmatch(
         r"(?:(?:please )?(?:i need|i want|i'd like|show(?: me)?|find(?: me)?|recommend|mujhe) )?"
         r"(?:something sweet|sweets?|desserts?|a dessert|kuch meetha|something light|something spicy)"
         rf"(?: please| dikhao| chahiye)?(?: (?:under|below|up to|at most) {AMOUNT})?", text
-    ):
+    )
+
+
+def checkout_request(text):
+    """Recognize explicit selection requests. A model cannot set this permission."""
+    match = re.fullmatch(
+        r"(?:(?:can|could|would) you )?(?:please )?(?:order|add|get me|bring me) (.+?)"
+        r"((?:[,.]? (?:please|anything is fine|you (?:choose|pick)|pick for me|"
+        r"don['’]?t ask(?: me)? anything|(?:just )?(?:directly )?go to (?:the )?"
+        r"(?:payment(?: page)?|checkout))){0,4})", text
+    )
+    if not match:
+        return None
+    body, suffix = match.groups()
+    if re.search(r"\b(?:if|unless|except|instead|without|avoid|confirm|cancel|not|don't|from|or|and)\b", body):
+        return None
+    # Reuse the same category semantics for browsing and checkout.
+    if craving(body):
+        return simple("add")
+    if suffix.strip(" ,.") in {"", "please"}:
+        return None
+    literal = recovery_search(re.sub(r"^(?:spicy|light) ", "", body))
+    if literal:
+        return simple("add", literal.query, literal.quantity)
+
+
+def deterministic(text):
+    """Only exact user commands can authorize a destructive operation."""
+    text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
+    if re.fullmatch(r"(?:under|below|up to|at most|budget|limit)\s*" + AMOUNT, text):
+        return simple("limits")
+    if craving(text):
         return simple("search")
     if text in {"basket", "cart", "show my basket", "view cart", "show my cart", "what's in my basket", "my cart"}:
         return simple("cart")
@@ -139,7 +156,7 @@ def recovery_search(text):
     # Strip only a complete recognized exclusion. Its binding limit is already saved.
     text = re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|up to|at most) |$)", "", text)
     m = re.fullmatch(
-        rf"(?:(?:please )?(?:i want|show(?: me)?|find|get|order|add|mujhe) )?"
+        rf"(?:(?:can|could|would) (?:you|i) )?(?:(?:please )?(?:i want|i need|i'd like|show(?: me)?|find(?: me)?|get(?: me)?|bring me|order|add|mujhe|see) )?"
         rf"(?:({NUMBER}) (?:portions? of )?)?([a-z]+(?: [a-z]+){{0,3}}?)"
         rf"(?: please| dikhao| chahiye)?(?: (?:under|below|up to|at most) {AMOUNT})?", text
     )
@@ -150,7 +167,7 @@ def recovery_search(text):
     ):
         return None
     query = food_query(m[2])
-    if query and len(query) >= 3 and query in m[2] and not re.search(r"\b(me|something|anything|more|instead)\b", query):
+    if query and 3 <= len(query) <= 100 and query in m[2] and not re.search(r"\b(me|something|anything|more|instead)\b", query):
         return simple("search", query, number(m[1]) if m[1] else 1)
 
 

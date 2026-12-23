@@ -251,7 +251,11 @@ def search(t, proposal):
     t.proposal = proposal
     args = {**t.m.limits, **t.m.filters, "quantity": proposal["quantity"]}
     if proposal.get("query"):
-        args["query"] = proposal["query"]
+        term = proposal["query"]
+        # Search the common stem for regular plurals. Verify whole words before selection.
+        if (t.delegated or t.recovery) and len(term) > 3 and term.endswith("s"):
+            term = term[:-1]
+        args["query"] = term
     if proposal["operation"] == "replace":
         args["replace_dish_id"] = proposal["replace_dish_id"]
     if proposal["operation"] == "switch":
@@ -414,15 +418,17 @@ def discovered(t, data):
     choices = candidates(
         data,
         t.m.filters,
-        p.get("query"),
+        t.args.get("query") if t.delegated or t.recovery else p.get("query"),
         alternative_for=p.get("alternative_for"),
         category=p.get("category"),
         fast=p.get("fast"),
         taste=t.taste,
     )
-    if t.recovery:
+    if t.recovery or (t.delegated and t.query):
         cuisines = {r["restaurant_id"]: r["cuisine"].casefold() for r in data.get("restaurants", [])}
-        choices = [d for d in choices if t.query in d["name"].casefold()
+        stem = t.args["query"]
+        word = re.compile(rf"\b{re.escape(stem)}s?\b")
+        choices = [d for d in choices if word.search(d["name"].casefold())
                    or t.query == cuisines[d["restaurant_id"]]]
         if not choices and data["status"] == "no_match":
             clear(t)
@@ -461,7 +467,7 @@ def discovered(t, data):
         clear(t)
         t.answer = "That offer changed. Please choose again."
         return
-    if t.auto and p["operation"] == "add" and (len(choices) == 1 or not t.query):
+    if t.auto and p["operation"] == "add" and (t.delegated or len(choices) == 1 or not t.query):
         return edit(t, p, choices[0]["dish_id"])
     offer(t, choices[:1] if p["operation"] in {"replace", "switch"} else choices[:3], p, t.prefix)
 

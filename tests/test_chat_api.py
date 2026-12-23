@@ -234,10 +234,54 @@ async def test_dessert_checkout_stops_at_preview(chat, message):
 
 
 def test_unrecognized_qualifiers_do_not_authorize_dessert_selection():
-    from intelligence.resolver import deterministic
+    from intelligence.resolver import checkout_request, deterministic
 
     for text in ("don't order something sweet", "order a dessert if available tomorrow",
                  "order something sweet under 500 without peanuts", "order a dessert and confirm",
                  "go to payment page", "yes but order a dessert"):
+        assert checkout_request(text) is None
         intent = deterministic(text)
         assert intent is None or intent.intent != "add"
+
+
+@pytest.mark.parametrize("message,term,quantity", [
+    ("Could you order two masala dosas under 900, you choose", "masala dosa", 2),
+    ("Get me aloo paratha under ₹500, go to checkout", "aloo paratha", 1),
+    ("Bring me jeera rice below 500 anything is fine", "jeera rice", 1),
+])
+async def test_catalogue_checkout_without_model(chat, message, term, quantity):
+    from decimal import Decimal
+
+    result = await chat.send(message, ai_consent=False)
+    assert result["state"] == "AWAITING_CONFIRMATION"
+    cart = result["preview"]["cart"]
+    assert term in cart["items"][0]["name"].casefold()
+    assert cart["items"][0]["quantity"] == quantity
+    assert Decimal(cart["total"]) < Decimal(result["limits"]["max_total"])
+    assert not chat.events[-1]["usage"] and "place_order" not in chat.tools()
+
+
+@pytest.mark.parametrize("message", [
+    "Bring me lemon rice below 500 anything is fine",  # Every v1 variant lists peanut.
+    "order chicken under 500 you choose",
+    "order masala dosa under 1 go to checkout",
+    "order imaginaryfruit under 700 pick for me",
+    "order ice under 500 you choose",
+])
+async def test_no_unrelated_or_ineligible_checkout(chat, message):
+    result = await chat.send(message, ai_consent=False)
+    assert not result["preview"] and not result["order_id"]
+    assert "add_to_cart" not in chat.tools()
+
+
+async def test_literal_search_without_consent_is_read_only(chat):
+    result = await chat.send("show me two masala dosa under 850", ai_consent=False)
+    assert result["options"] and result["quantity"] == 2
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert not chat.events[-1]["usage"]
+
+
+async def test_simple_spice_order_bypasses_inference_even_with_consent(chat):
+    result = await chat.send("order something spicy under 300", ai_consent=True)
+    assert result["preview"] and result["filters"]["min_spice"] == 4
+    assert not chat.events[-1]["usage"] and not result["order_id"]
