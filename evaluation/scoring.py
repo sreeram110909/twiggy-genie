@@ -129,7 +129,9 @@ def check_turn(row, case, frames, orders, catalogue, destination):
         row["result"] = "violation"
     elif last["type"] != "turn_completed":
         row["result"] = "interrupted"
-    elif any(u["result"] != "ok" for u in last.get("usage", [])):
+    elif not row.get("recovery_attempted") and any(
+        u["result"] != "ok" for u in last.get("usage", [])
+    ):
         row["result"] = "provider"
     elif mismatch:
         row["result"] = "catalogue_mismatch"

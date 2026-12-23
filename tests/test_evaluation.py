@@ -79,3 +79,36 @@ def test_extracted_catalogue(dataset, db, tmp_path):
     (tmp_path / "intents.json").write_text("[]")
     with pytest.raises(ValueError, match="intents.json"):
         load(tmp_path)
+
+
+@pytest.mark.anyio
+async def test_recovered_receipt_does_not_erase_rejection(app, dataset, monkeypatch):
+    from evaluation.catalogue import load
+    from interfaces.chat import configure
+    from intelligence.providers import Unavailable
+
+    monkeypatch.setenv("GENIE_ENABLED", "1")
+    configure(app)
+
+    async def outage(*args):
+        args[-1].append(dict(fixture=True, result="rejected"))
+        raise Unavailable("rejected")
+
+    app.state.providers.interpret = outage
+    _, catalogue = load(dataset)
+    case = dict(id=101, profile=dict(city="Bengaluru", diet="veg", allergens=[]),
+                text="find masala dosa", expect={})
+    row = await exercise(app, case, catalogue, live=True, outage=True)
+    assert row["result"] == "provider" and row["verified_outcome"] == "pass"
+    assert row["approved"] and row["turns"][-1]["tools"] == ["place_order"]
+    assert summarize([row])["attempts"] == 0
+    case["text"] = "could you change that please"
+    row = await exercise(app, case, catalogue, live=True, outage=True)
+    assert row["result"] == "provider" and not row.get("verified_outcome")
+
+
+def test_phase_seven_arithmetic_is_unchanged():
+    from pathlib import Path
+    for name in ["baseline", "supplement", "final"]:
+        evidence = json.loads(Path(f"evaluation/results/{name}.json").read_text())
+        assert summarize(evidence["cases"]) == evidence["summary"]
