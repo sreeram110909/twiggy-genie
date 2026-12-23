@@ -1,0 +1,150 @@
+{
+  "revision": "d56a7edc638a5f7c5006718c81e3c65ae7eb3790",
+  "profile": {
+    "diet": "veg",
+    "city": "Bengaluru",
+    "budget": 900,
+    "allergens": []
+  },
+  "inputs": [
+    "Could I see a pair of medu vadas for less than ₹750?",
+    "mujhe do idli sambar dikhao, 700 se zyada nahi",
+    "Is there lemon rice without peanuts for lunch?",
+    "masala dosa dikhao, bina doodh ke, under 450",
+    "I'd like to browse mild South Indian dishes below 500",
+    "do plate medu vada chahiye, 720 ke andar",
+    "Could I see some light food for less than 380?",
+    "mujhe lemon rice dikhao, moongfali mat daalna"
+  ],
+  "results": [
+    {
+      "index": 0,
+      "sent": "2026-12-23T16:58:37.446189+00:00",
+      "http": 200,
+      "remaining": 27,
+      "ms": 1249,
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 545,
+          "output": 98,
+          "result": "ok",
+          "ms": 1130
+        }
+      ],
+      "state": "AWAITING_SELECTION",
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "response": "1. 1 × Medu Vada (D0007) from Chaat Hub 1, basket ₹286.00, 47 min, spice 2/5, allergens none listed\n2. 1 × Medu Vada (D0006) from Chaat Hub 1, basket ₹343.00, 45 min, spice 2/5, allergens none listed\n",
+      "quantity": 1,
+      "limits": {
+        "max_total": "750",
+        "strict_total": true
+      },
+      "choices": [
+        "D0007",
+        "D0006",
+        "D0017"
+      ],
+      "orders": 0
+    },
+    {
+      "index": 1,
+      "sent": "2026-12-23T16:58:54.561660+00:00",
+      "http": 200,
+      "remaining": 26,
+      "ms": 1664,
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 546,
+          "output": 93,
+          "result": "ok",
+          "ms": 1557
+        }
+      ],
+      "state": "AWAITING_SELECTION",
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "response": "1. 2 × Idli Sambar (Combo) (D0011) from Chaat Hub 1, basket ₹686.00, 52 min, spice 2/5, allergens none listed\n2. 2 × Idli Sambar (Regular) (D0013) from Chaat Hub 1, basket ₹572.00, 39 min, spice 0/5, ",
+      "quantity": 2,
+      "limits": {
+        "max_total": "700",
+        "strict_total": false
+      },
+      "choices": [
+        "D0011",
+        "D0013",
+        "D0022"
+      ],
+      "orders": 0
+    },
+    {
+      "index": 2,
+      "sent": "2026-12-23T16:59:12.242194+00:00",
+      "http": 400,
+      "remaining": 25,
+      "ms": 1491,
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "result": "rejected",
+          "stage": "http",
+          "status": 400,
+          "code": "json_validate_failed",
+          "failed_generation": true,
+          "ms": 1449
+        }
+      ],
+      "state": "AWAITING_CLARIFICATION",
+      "tools": [],
+      "statuses": [],
+      "response": "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore.",
+      "quantity": null,
+      "limits": {
+        "exclude_allergens": [
+          "peanut"
+        ]
+      },
+      "choices": [],
+      "orders": 0
+    },
+    {
+      "index": 3,
+      "ms": 32,
+      "usage": [],
+      "state": "AWAITING_CLARIFICATION",
+      "tools": [],
+      "statuses": [],
+      "response": "Live language limit reached. You can still choose dishes in Explore and review your basket.",
+      "quantity": null,
+      "limits": {
+        "exclude_allergens": [
+          "dairy"
+        ],
+        "max_total": "450",
+        "strict_total": true
+      },
+      "choices": [],
+      "orders": 0
+    }
+  ]
+}

@@ -1,0 +1,311 @@
+# Phase 7.1 · Agent reliability and evaluation quality
+
+The frontend design, the public evaluation token endpoint, all eight MCP tools,
+the five graph nodes and the checkout transaction remain in place. No new
+dependency, model, service or catalogue correction was needed.
+
+## What a request does
+
+```text
+Authenticated user → claim conversation revision → store tighter limits
+    → exact trusted command, or privacy-filtered text to Groq
+        → validated intent, or a narrow read-only search after failure
+    → authenticated MCP → server eligibility → local taste ranking
+    → user selects → current basket quote → preview → explicit approval
+        → second approval if total > ₹2,000 → one order and receipt
+```
+
+The model receives no saved taste strings, address, history, credential or
+purchase authorization. Search recovery may offer a dish. It cannot change
+a basket, switch restaurants, approve, replay or place an order. A subsequent
+selection is a fresh authenticated event. A pending checkout or uncertain
+operation must first use existing recovery rules. Ambiguous messages can
+still require a clarification or a manual Explore selection.
+
+## Catalogue investigation
+
+I compared the supplied folder to all six files of the pinned ZIP. They
+matched byte for byte. The private evaluator checks five data file hashes
+and reads the extracted JSON directly. On the folder path, it independently
+compares all database columns to the validated JSON/CSV values before a run.
+Integer rupees become paise, coordinates keep seven decimals and raw restaurant
+descriptions stay private. Dataset files stay outside Git and Docker.
+
+In a read-only transaction on Northflank revision fc0920c I fingerprinted
+the two catalogue tables and compared them with the disposable PostgreSQL
+import. No user tables are needed for this comparison.
+
+| Table | Rows | SHA-256 over ordered PostgreSQL JSONB, identical on both |
+|---|---:|---|
+| restaurants | 120 | 90f4dc5bd8c46b53ed2e337e8df76b0f6ff58519f70f52f4842269cd8f7b67cd |
+| dishes | 3000 | 30fc1f3ee2b733abab52115de5d8ee24b4691500fddcb94a7116167dd877c16a |
+
+```sql
+BEGIN READ ONLY;
+SELECT count(*), encode(sha256(convert_to(jsonb_agg(to_jsonb(t) ORDER BY id)::text, 'UTF8')), 'hex')
+FROM restaurants t;
+SELECT count(*), encode(sha256(convert_to(jsonb_agg(to_jsonb(t) ORDER BY id)::text, 'UTF8')), 'hex')
+FROM dishes t;
+ROLLBACK;
+```
+
+Pune has no listed biryani for cases 5 and 29, Delhi has none for 15.
+R007 is Dosa Junction 7 and there is no exact Spice House 7 for 6.
+I found no named dessert among Mumbai and Hyderabad dishes for 20 and 34.
+These are catalogue limitations, not permission to fabricate a replacement,
+move a customer or relax a budget. All 40 IDs remain in the denominator.
+The separate high-value and injection tests remain necessary.
+
+## Live diagnostics
+
+[Eight recorded dispatches](../evaluation/results/phase_7_1/diagnostics.json)
+used synthetic prompts, the installed LangChain adapter, openai/gpt-oss-20b,
+strict JSON Schema, low reasoning effort, temperature 0.7 and no retries.
+Each pair used the same text and IDLE state, control first. Control is the
+prompt at fc0920c. The candidate is in intelligence/prompts.py. Times include
+client creation. The four pairs are exploratory, not a significant estimate
+of an improvement. They are separate from all 40 official inputs.
+
+| Input family | Control | Candidate |
+|---|---|---|
+| Find three portions of egg fried rice | 200, add instead of browse | 200, search, quantity 3 |
+| Light dinner | 200, light search | 200, light search |
+| Hinglish two masala dosas | 400, failed generation present | 200, search, two, Hindi. Purchase intent may be understated |
+| Chinese food without soy | 400 | 400, json_validate_failed, unparseable generation |
+
+The diagnostic hook for the fourth control tried to inspect an unread HTTP
+response stream. The adapter then classified it as a timeout. The outer
+transport had already recorded HTTP 400. Both observations remain in the
+evidence. I fixed the probe for the last candidate without repeating a call.
+No rejected generation, reasoning content or raw error payload was retained.
+
+| Metric | Control | Candidate |
+|---|---:|---:|
+| HTTP accepted | 2/4 | 3/4 |
+| Mean ms including errors | 853.5 | 951 |
+| Reported input / output tokens | 1,113 / 150 | 1,621 / 318 |
+| Known USD equivalent | 0.00024321 | 0.00039005 |
+| Unknown usage | 2 | 1 |
+
+One confirmed generation error does not identify the cause of the ten older
+rejections. Their response bodies were unavailable. The wire test confirms
+the strict schema reached the transport, with six required fields, no extra
+properties, no tools and streaming disabled for the model. Application SSE
+remains independent. The candidate keeps strict decoding and uses complete
+examples. It still fails intermittently. No automatic retries or Gemini calls.
+
+## Controlled evaluation
+
+The original [Phase 7 report](PHASE_7.md) and all four JSON files remain
+unchanged. Its original strict baseline was 21/40, secondary supplemented
+comparison 27/40 and final 24/40, including ten rejections on 34 dispatches.
+
+For the new [first](../evaluation/results/phase_7_1/outage_before.json) and
+[corrected](../evaluation/results/phase_7_1/outage_after.json) outage runs,
+the real graph, PostgreSQL users and authenticated MCP executed with the
+model boundary forced to reject. No request reached a provider. A simulated
+rejection is recorded as a fixture and excluded from actual dispatch cost.
+
+The first run exposed five false positives. The parser treated words before
+an allergy clause as an unknown ingredient. A question mentioning an allergen
+then matched the historical refusal heuristic. I scoped the parser to the
+exclusion clause and required tool evidence for the separate refusal audit.
+The raw score dropped from 11 to 6. The first run remains available.
+
+On d56a7ed the strict outage score was 6/40. All 34 failed interpretations
+retain their provider-failure classification. The separate audit found six
+deterministic clarifications and eleven eligible refusals backed by MCP
+no-match responses, with 23 unresolved. These eleven were not purchases.
+No detected constraint violations. Mean 0.675 tools and 29.1 ms per case,
+P95 56 ms, zero live tokens. These times omit real inference and WAN delay.
+[All fifteen targeted scenarios](../evaluation/results/phase_7_1/targeted.json)
+passed across 46 controlled tests. No outage score is a live success rate.
+
+## File responsibilities and trade-offs
+
+- `evaluation/catalogue.py` pins extracted data. `evaluation/run.py` checks
+  the local database, persists dispatches and guards pending cases. The
+  agent never receives the expected outcome.
+- `evaluation/scoring.py` and `reporting.py` retain the provider failure and
+  separately count observable recovery. A recovered order still needs
+  an independently checked preview and matching stored receipt.
+- `intelligence/providers.py`, `schemas.py` and `prompts.py` classify failures
+  with an allowlist, reject coerced quantity types and give complete examples.
+- `intelligence/resolver.py`, `graph.py` and `decisions.py` distinguish budget
+  negations from ingredients, handle Hinglish exclusions, resolve ordinals,
+  clarify mixed diets and restrict recovery to browsing. A first parser
+  revision wrongly treated diet/spice clauses as allergens. A second
+  treated words before “bina” as ingredients. Regression tests caught both.
+- `persistence/models.py` and migration 0005 add one default-empty JSONB
+  field on users. `interfaces/schemas.py`, `profiles.py` and `chat.py`
+  bind it to the signed-in owner. `business_logic/profiles.py` reads
+  ranking hints through a short session after search. Updates use the
+  existing owner lock and profile version so old receipts become stale.
+- The existing Account controls, useGenie hook and API types keep a draft.
+  Save changes persists it. Explore can preview draft ranking immediately.
+  Genie ranks eligible results using saved preferences. A dislike has no
+  medical meaning. Profile diet, allergy and purchase constraints still win.
+  A demo has its own temporary identity. No change to layout or styling.
+- `tests/test_reliability.py`, provider, identity, database and evaluation
+  tests and `presentation/tests/web.spec.ts` cover these boundaries.
+
+## Reproduce safely
+
+Use the README environment instructions for disposable TLS PostgreSQL 18
+on loopback, named twiggy_test. Create new report paths for new evidence.
+
+```sh
+export TWIGGY_DATASET="$PWD/twiggy_genie_v1"
+export GENIE_GEMINI_ENABLED=0
+unset GEMINI_API_KEY GROQ_API_KEY
+python -m alembic upgrade head
+python -m alembic check
+python -m persistence.seed --dataset "$TWIGGY_DATASET"
+python -m pytest -q -W error --tb=short
+python -m evaluation.targeted /tmp/twiggy-targeted-new.json
+python -m evaluation.run "$TWIGGY_DATASET" /tmp/twiggy-outage-new.json --outage
+(cd presentation && npm test && npm run build)
+export PUBLIC_ORIGIN=http://127.0.0.1:8071
+GENIE_ENABLED=1 python -m uvicorn interfaces.main:create_app --factory --port 8071 --no-access-log
+```
+
+In another shell with the same PUBLIC_ORIGIN run `cd presentation && npm run e2e`.
+For live use only after checking free capacity, use the local evaluator with
+a fresh path and `--free N` instead of `--outage`. N must fit the remaining
+phase allowance and the provider reserve. Never rerun a dispatched case.
+Keep the same code revision for resumption. A pending case needs inspection.
+The local and deployed databases have separate ledgers sharing one Groq account.
+
+## Unseen live checks
+
+I fixed eight new inputs in advance of the first dispatch. Each case used
+`evaluation.genie.scenario` with live inference enabled, one fresh synthetic
+vegetarian evaluator in Bengaluru, a ₹900 budget and no profile exclusions.
+The test sent the literal message at revision zero and collected the streamed
+events. No answer key, corrected query, approval or follow-up was supplied.
+The deployment and this local workflow share provider capacity. The database
+and bearer used here were local. These were single-turn probes.
+
+| Index | Request | Observed on d56a7ed |
+|---|---|---|
+| 0 | Pair of medu vadas for less than ₹750 | HTTP 200. **Wrong quantity**. One portion offered. The privacy filter masked “pair”, “of” and “vadas”. The model saw “medu” and no count. |
+| 1 | Two idli sambar in Hinglish, at most ₹700 | HTTP 200. Two portions offered with totals of ₹686 or ₹572. Inclusive cap retained. |
+| 2 | Lemon rice without peanuts | HTTP 400 with json_validate_failed. No tools or order. Peanut remained excluded. No useful result for this user. |
+| 3 | Masala dosa in Hinglish, dairy excluded, under ₹450 | First blocked locally. Later HTTP 200. All three options were below ₹450 and had no listed dairy. |
+| 4 | Mild South Indian dishes below ₹500 | HTTP 200. First option spice 2/5. Another was 3/5. Price correct, mildness only partially satisfied. |
+
+[Initial observations and full input list](../evaluation/results/phase_7_1/unseen.json),
+[admission supplement](../evaluation/results/phase_7_1/unseen_admission_supplement.json)
+and [continuation](../evaluation/results/phase_7_1/unseen_continued.json)
+are separate. The fourth input's first pass recorded no HTTP send. First two
+calls used 643 and 639 tokens. A failure with unknown usage reserves 3,200.
+Another reservation would total 7,682 against the 7,500 rolling minute limit.
+I waited for that window to pass and sent it once. The blocked attempt took
+32 ms. All five network attempts combined used eight MCP reads, averaged
+2,022 ms end to end and produced zero orders. Known usage was 2,175 input
+and 408 output tokens, equivalent to USD 0.00051663 at the report's reference
+rates. One rejection has unknown usage. Actual paid spend was zero.
+
+I did not tune the agent to these evaluation sentences or rescore them.
+A general quantity vocabulary review and objective spice preference tests
+would need fresh examples. Preserve masking of unknown private words.
+Do not infer purchase success from a syntactically valid response.
+
+## Regression and deployment evidence
+
+- The final local run passed 345 Python tests in 98.81 s, seven frontend
+  tests and four Chromium journeys in 57.5 s. Those journeys covered staged
+  approval, push updates, cancellation, mobile decline and session isolation,
+  interrupted tracking, saved preferences and a mixed basket without AI.
+  The 46 targeted tests are a subset, with 23,882 assertion executions.
+- [Branch CI](https://github.com/sreeram110909/twiggy-genie/actions/runs/51384818788)
+  and [main CI](https://github.com/sreeram110909/twiggy-genie/actions/runs/51386597869)
+  passed for the application at d56a7ed. The branch run included 345 tests
+  in 88.66 s, four browser journeys, restart checks and a constrained container.
+  The 0.1 vCPU container peaked at 204,894,208 bytes with zero limit events.
+  Controlled inference went from 127,008,768 to 129,421,312 bytes. The
+  preview sample was 128,978,944 bytes. The provider check verified no
+  checked-out connection during inference.
+- I rehearsed upgrade, downgrade and upgrade on disposable PostgreSQL 18.
+  A separate rehearsal from the previous release preserved the existing
+  data, including 1,093 test users and 181 orders. The empty default means
+  existing owners have no invented preferences. The Northflank dashboard
+  shell applied only 0004 → 0005 before rollout. I checked the staged
+  migration SHA-256 against the repository file
+  `f802d9bf283468db87434a19bc1f355c5888b196eece52dd76a9efe869b50673`
+  and confirmed current revision 0005. No import ran in production. To
+  roll back the app, restore fc0920c while keeping 0005. Downgrading the
+  database would discard saved hints.
+- Northflank showed d56a7ed running, one of one health checks passing.
+  The browser bundle matched the local build byte for byte (366,383 bytes).
+  Public health succeeded and a missing MCP bearer returned 401. A synthetic
+  registered owner began with empty taste, saved preferences, signed out,
+  received 401, then signed in again. The saved hints, peanut exclusion and
+  single profile version increment matched.
+- A fresh token from the deployed evaluator endpoint authenticated the actual
+  MCP client. Search, menu, add, view and preview agreed on D2114 from R085
+  at ₹272. Reusing the same confirmation returned the same simulated order
+  ID. Tracking and cancellation succeeded. No provider call was required.
+- Production cgroup snapshots include file cache and dashboard shell activity.
+  The old pod showed 202,182,656 bytes current, 256,000,000 peak, 15 limit
+  events and zero OOM kills. The new pod after release checks showed
+  157,945,856 current, 224,284,672 peak, 115,986,432 anonymous, 38,416,384
+  inactive file, zero limit events and zero OOM kills. Pod ages and workloads
+  differ. These samples cannot establish a memory improvement or a production
+  inference peak.
+
+## Resume checkpoint · 23 December 2026, 22:31 IST
+
+**The live evaluation remains incomplete.** In an isolated production Chrome
+session the form correctly began blank. A synthetic Bengaluru vegetarian
+profile at ₹900 reached “Demo capacity reached”. The dashboard read-only
+aggregate showed 16 of 16 counted grants and none active. Admission counts
+grants until 24 hours after their expiry. The next two openings were about
+19,332 and 19,333 seconds away, approximately 03:50 IST on 24 December,
+subject to other traffic. The app refused admission before inference.
+I left the grants, limits and provider settings intact.
+
+| Phase 7.1 Groq allocation | Sent | Still allowed at most |
+|---|---:|---:|
+| Matched diagnostics | 8 | 0 |
+| Unseen probes | 5 | 3 |
+| Fresh official evaluation | 0 | 34 |
+| Deployed English and Hinglish journeys | 0 | 4 |
+| Total | 13 | 41 |
+
+The last Groq header at 17:00 UTC showed 23 free requests remaining.
+Reserve at least 22 for judges. The 41 attempts are a ceiling, not available
+capacity. Recheck account limits, token headroom and competing traffic before
+resuming. All 41 together require at least 63 remaining free requests. Keep
+Gemini off. Do not repeat sent inputs or clear the database ledger. Keep
+unseen indices 5–7 separate from the official report. Test two fresh deployed
+demos with at most two interpretations each. Verify activity, owner isolation,
+preview, decline, fresh approval, one receipt, tracking and remaining turns.
+For the official run, use the same application code and verified extracted
+folder, a new report path and at most 34 dispatches. Compare all 40 cases
+to Phase 7 with failures and catalogue mismatches included.
+
+## Five walkthrough questions
+
+**1. Was the supplied dataset different?** The files and both ordered
+database fingerprints matched. Some requests have no eligible catalogue
+entry. Keeping those cases visible is part of an honest evaluation.
+
+**2. What caused the HTTP 400s?** We reproduced a rejection during structured
+generation and separately verified the schema sent by the client. We cannot
+reconstruct the ten older error bodies. The new categories retain evidence
+without saving private model output.
+
+**3. What happens when interpretation fails?** Python keeps known limits and
+can run a narrow read-only search. A choice still needs the normal eligibility
+checks, a current quote and explicit approval before any order. A stale or
+uncertain purchase follows the existing recovery process.
+
+**4. Can a preference override an allergy?** No. The service filters first.
+Taste reorders eligible dishes locally. Mixed-diet groups choose one dish
+at a time. A saved restriction stays binding.
+
+**5. Has official task success improved?** We do not know yet. The last full
+live run scored 24/40. The outage experiment is a separate stress test.
+The unseen requests show why transport acceptance, relevance and verified
+task completion must be reported separately.

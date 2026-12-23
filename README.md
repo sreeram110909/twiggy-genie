@@ -15,7 +15,8 @@ model key is required. See the [official sample results](#evaluation) and [Phase
 
 The supplied Twiggy desktop kit and mobile video guide the interface. Use the
 avatar for Profile and connections. Likes, dislikes and spice ranking affect
-Explore only until reload or sign-out. The server still enforces the saved
+Explore immediately. Use Save changes on Profile to keep them for Explore and
+Genie after reload. The server still enforces the saved
 profile and stricter conversation limits. No live courier location is available.
 
 ### Two-minute browser walkthrough
@@ -446,6 +447,23 @@ container. The manual `gh workflow run ci.yml --ref main` check tests public
 readiness and missing-bearer rejection from GitHub without credentials.
 Phase 5.1 requires additive revision `0004`. Read the [migration and rollback steps](docs/PHASE_5_1.md#deployment-and-rollback) before deploying.
 
+## Phase 7.1 reliability checks
+
+[Phase 7.1 evidence and walkthrough](docs/PHASE_7_1.md) explains the paired
+Groq diagnostics, the read-only production catalogue check and the separate
+40-case simulated outage. The last complete live official run is still Phase 7.
+Apply Alembic revision 0005 before deploying this version. The extra private
+profile field stores optional ranking hints. The MCP and evaluator schemas
+are unchanged.
+
+With the disposable database described above, the evaluator accepts the
+extracted folder. It checks all five data hashes and compares the stored
+catalogue before it starts. This controlled check uses zero provider quota.
+
+```sh
+python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
+```
+
 ## AI usage log
 
 | Date (IST) | Tool | Assistance |
@@ -491,3 +509,4 @@ Phase 5.1 requires additive revision `0004`. Read the [migration and rollback st
 | 23 Dec 2026 | Codex | Verified Northflank ordering, high-value approval, cancellation, API boundaries and memory. Ran eight matched Gemini cases and one controlled fallback, with no new Groq requests. Investigated a restaurant-name collision offline and added two regression tests. See the Phase 6 report for failures and limitations. |
 | 23 Dec 2026 | Codex | Built the private v1 scorer and targeted checks, preserved the failed baseline and separate supplement, corrected meal ranking, added delivery-based recall and Hinglish edits. Verified CI, the public tools, isolated browser journeys and SSE. [Results and open Groq failures](docs/PHASE_7.md). |
 | 23 Dec 2026 | Codex | Integrated the supplied Twiggy design kit, explicit signup and demo choices, session-only Explore ranking, live cart and approval dialog. Tested PostgreSQL, mobile decline, saved preferences, mixed carts, high-value approval, cancellation and SSE recovery. |
+| 23 Dec 2026 | Codex | Investigated HTTP 400 responses with eight paired Groq calls and five unseen live probes, verified the production catalogue read-only, added conservative recovery, profile ranking persistence and independent refusal checks. Tests caught false allergy clarifications. Controlled results remain separate from live scores. See [Phase 7.1](docs/PHASE_7_1.md). |

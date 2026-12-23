@@ -1,0 +1,60 @@
+{
+  "revision": "d56a7edc638a5f7c5006718c81e3c65ae7eb3790",
+  "profile": {
+    "diet": "veg",
+    "city": "Bengaluru",
+    "budget": 900,
+    "allergens": []
+  },
+  "inputs": [
+    "Could I see a pair of medu vadas for less than ₹750?",
+    "mujhe do idli sambar dikhao, 700 se zyada nahi",
+    "Is there lemon rice without peanuts for lunch?",
+    "masala dosa dikhao, bina doodh ke, under 450",
+    "I'd like to browse mild South Indian dishes below 500",
+    "do plate medu vada chahiye, 720 ke andar",
+    "Could I see some light food for less than 380?",
+    "mujhe lemon rice dikhao, moongfali mat daalna"
+  ],
+  "results": [
+    {
+      "index": 4,
+      "sent": "2026-12-23T17:00:48.360289+00:00",
+      "http": 200,
+      "remaining": 23,
+      "ms": 4182,
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 542,
+          "output": 89,
+          "result": "ok",
+          "ms": 4052
+        }
+      ],
+      "state": "AWAITING_SELECTION",
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "response": "1. 1 × Idli Sambar (Combo) (D0011) from Chaat Hub 1, basket ₹343.00, 52 min, spice 2/5, allergens none listed\n2. 1 × Masala Dosa (Combo) (D0018) from Chaat Hub 1, basket ₹343.00, 39 min, spice 3/5, al",
+      "quantity": 1,
+      "limits": {
+        "max_total": "500",
+        "strict_total": true
+      },
+      "choices": [
+        "D0011",
+        "D0018",
+        "D0007"
+      ],
+      "orders": 0
+    }
+  ]
+}

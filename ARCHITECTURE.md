@@ -682,9 +682,11 @@ Represent loading, no matches, declined approval, expired preview, connection lo
 
 New browser users choose diet, location and total budget before ordering.
 Demo setup extends the original consent request with optional typed profile fields.
-No schema migration is needed. Likes, dislikes and spice sort eligible Explore
-results in memory while the authenticated workspace is mounted. Only the existing
-profile fields persist. The server checks every change and issues approval IDs.
+Phase 7.1 adds one private JSONB field (users.taste, Alembic 0005). Likes,
+dislikes and spice rank eligible Explore results as a draft. Saving through
+the owner-scoped profile route persists them for Explore and Genie. They never
+go to the model. Profile version changes still invalidate previews. All
+commerce decisions remain on the server.
 
 ### Scope order
 
@@ -701,6 +703,17 @@ profile fields persist. The server checks every change and issues approval IDs.
 See the [measured outcomes](README.md#evaluation) and [reproduction guide](docs/PHASE_7.md). The private runner provisions fresh identities and uses the same turn preparation, graph, provider budget and authenticated tools. The scorer owns expected outcomes, independent catalogue arithmetic and receipt observation. It cannot supply a corrected food query. The separate targeted suite exercises the graph and direct SDK calls without live inference.
 
 The graph distinguishes broad meal words from dish names and ranks eligible options before shortening the list. A one-line budget fallback first prefers the original dish, then related variants, then the same sweet or savoury category. A different dish remains a proposal. The existing orders module derives the usual dish from current-owner deliveries, one vote per order. Recency breaks ties. The user never needs another store, credential or MCP tool for recall. These ranking heuristics grant no exceptions to the commerce rules.
+
+### Phase 7.1 reliability boundary
+
+The same graph uses validated intent objects. Explicit mixed-diet requests
+are staged through clarification. A rejected interpretation can recover a
+literal browse via view_cart and search_restaurants only. Quota denial,
+uncertain operations, incomplete exclusions and ambiguous edits cannot grant
+purchase authority. An explicit selection goes through the normal requote.
+The evaluator checks extracted data and database consistency before evaluation,
+keeps strict failures and reports verified recoveries separately. See
+[Phase 7.1](docs/PHASE_7_1.md) for evidence and limitations.
 
 ### Core evaluation plan
 
