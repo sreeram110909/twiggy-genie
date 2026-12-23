@@ -387,3 +387,34 @@ already supplies enough information to search. The model helps interpret
 complex language. Users can keep shopping if they decline processing or
 the free quota runs out. Both routes require the same verified receipt
 and explicit decision.
+
+### Production checkpoint · 24 December 2026, 01:18 IST
+
+[Main CI](https://github.com/sreeram110909/twiggy-genie/actions/runs/51421398013),
+[branch CI](https://github.com/sreeram110909/twiggy-genie/actions/runs/51420286860)
+and the [external check](https://github.com/sreeram110909/twiggy-genie/actions/runs/51422915779)
+passed. Northflank served 40d49ca, one healthy pod. The 367,283-byte JS
+file matched the local build. A tab opened mid-rollout needed a refresh.
+
+Two fresh registered synthetic accounts verified separate production paths.
+
+1. The public SSE route retained an under-₹450 cap across spicy and sweet
+   searches. “i need something sweet” took 8.22 s. A ₹124 Rasmalai selection
+   took 11.26 s through preview. Approval took 3.40 s. A repeated event
+   returned 409 and the receipt survived a read. Four credits remained.
+2. In incognito Chrome, Enable AI chat began unchecked. After opt-in,
+   “Can you find two masala dosa under 800 for lunch?” returned three
+   two-portion options. The vegetarian and peanut restrictions were visible.
+   I unchecked consent, selected the ₹572 option, explicitly approved the
+   simulated order and verified the receipt and Live updates indicator.
+   Three of four credits remained. I signed out. A read-only aggregate showed
+   one successful Groq attempt, 543 input and 66 output tokens, 6,706 ms
+   including initialization. No Gemini call. The pod showed 184,819,712 bytes
+   current, 206,946,304 peak and zero OOM kills before the aggregate query.
+
+Phase 7.1 has used **14 of 54** Groq attempts including one registered
+browser attempt against the four live slots. At most 40 remain authorized.
+The last direct header showed 23 before this call. The deployed response
+did not expose the remaining provider count. Preserve 22 and recheck before
+any more calls. Unseen indices 5–7, the fresh official live run and the
+remaining demo checks are still open. Do not replay this registered turn.
