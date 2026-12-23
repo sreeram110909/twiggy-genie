@@ -2,43 +2,34 @@ import { Link } from "react-router";
 import { useRef } from "react";
 import { CookingPot, X } from "lucide-react";
 import credits from "../food/credits.json";
-import license from "../DM-Sans-LICENSE.txt?url";
+import dm from "../design/dm-sans-license.txt?url";
+import poppins from "../design/poppins-license.txt?url";
+import chef from "../design/chef.svg";
+import dosa from "../design/special-1.webp";
+import idli from "../design/meal-0.webp";
 export function Mark() {
-  return (
-    <svg className="mark" viewBox="0 0 32 38" aria-hidden="true">
-      <g
-        stroke="currentColor"
-        strokeWidth="5"
-        fill="none"
-        strokeLinecap="round"
-      >
-        <ellipse cx="15" cy="12" rx="10" ry="7.5" />
-        <path d="M10 19 Q2 23 11 24 H20 C31 24 27 34 13 34 C0 34 3 26 9 25 M23 7 L28 3" />
-      </g>
-    </svg>
-  );
+  return <img src={chef} className="chef" alt="" />;
 }
 export function Brand() {
   return (
-    <Link to="/" className="brand flex items-center gap-2">
-      <Mark />
+    <Link to="/" className="brand">
+      <span className="logo">
+        <svg
+          aria-hidden
+          viewBox="0 0 24 24"
+          width="27"
+          height="27"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.05"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <path d="M2 11Q4 20 12 20T22 11ZM9 22h6M8 8c-3-3 3-3 0-6M13 8c-3-3 3-3 0-6M18 8c-3-3 3-3 0-6" />
+        </svg>
+      </span>
       Twiggy Genie
     </Link>
-  );
-}
-export function Tiffin() {
-  return (
-    <svg aria-hidden="true" className="tiffin" viewBox="0 0 128 140">
-      <g
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="4"
-        strokeLinejoin="round"
-      >
-        <rect x="19" y="28" width="98" height="104" rx="15" />
-        <path d="M39 28V17Q39 6 50 6H86Q97 6 97 17V28M19 40Q68 44 117 40M19 69Q68 73 117 69M19 99Q68 103 117 99M19 44H13Q7 44 7 50V58Q7 63 13 63H19M19 76H13Q7 76 7 82V90Q7 95 13 95H19" />
-      </g>
-    </svg>
   );
 }
 const photos = import.meta.glob("../food/*.webp", {
@@ -46,21 +37,20 @@ const photos = import.meta.glob("../food/*.webp", {
   import: "default",
 }) as Record<string, string>;
 const families: Record<string, string> = {
-  "Mysore Masala Dosa": "dosa",
-  "Masala Dosa": "dosa",
   "Chole Bhature": "chole",
   "Pav Bhaji": "pav",
   "Hyderabadi Chicken Biryani": "hyderabadi",
-  "Medu Vada": "vada",
   "Gulab Jamun": "gulab",
   "Lemon Rice": "lemon",
   "Rava Upma": "upma",
-  "Idli Sambar": "idli",
   Rasmalai: "rasmalai",
   "Bhel Puri": "bhel",
   "Pani Puri": "puri",
 };
 export function photo(name: string) {
+  const dish = name.split(" (")[0];
+  if (dish === "Mysore Masala Dosa" || dish === "Masala Dosa") return dosa;
+  if (dish === "Idli Sambar" || dish === "Medu Vada") return idli;
   return photos[
     "../food/" +
       families[name.replace(/ \((Large|Special|Combo|Regular)\)$/, "")] +
@@ -99,8 +89,10 @@ export function Credits() {
         </button>
         <h2>Image credits</h2>
         <p>
-          Representative food photography from Wikimedia Commons. Cropped and
-          converted to WebP. Each adaptation retains its linked licence.
+          Chef, dosa and idli photography from the supplied Twiggy kit.
+          Additional representative food photography from Wikimedia Commons.
+          Cropped and converted to WebP. Each adaptation retains its linked
+          licence.
         </p>
         {credits.map((c) => (
           <p key={c.title}>
@@ -108,7 +100,8 @@ export function Credits() {
             <a href={c.url}>{c.lic}</a>
           </p>
         ))}
-        <a href={license}>DM Sans font licence</a>
+        <a href={dm}>DM Sans font licence</a> ·{" "}
+        <a href={poppins}>Poppins font licence</a>
       </dialog>
     </>
   );

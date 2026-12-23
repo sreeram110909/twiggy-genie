@@ -1,17 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Eye,
-  EyeOff,
-  Wallet,
-  MapPin,
-  Leaf,
-  NutOff,
-  Clock,
-} from "lucide-react";
-import { Brand, Mark, Tiffin, Credits, Food } from "../components/Brand";
+import { ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
+import { Brand, Mark, Credits } from "../components/Brand";
 import { api, errorText } from "../api/client";
 import {
   Location,
@@ -48,48 +38,22 @@ function Password({ confirm = false }) {
 function Welcome() {
   return (
     <main className="welcome">
-      <section>
-        <b className="brand flex items-center gap-3">
-          <Mark />
-          Your food ordering agent
-        </b>
-        <h1>
-          What are you
-          <br /> craving today?
-        </h1>
-        <p>
-          Tell Genie your budget, tastes and timing. You review the order before
-          it’s placed.
-        </p>
+      <Mark />
+      <h1>
+        What are you
+        <br />
+        craving today?
+      </h1>
+      <p>Tell Genie your cravings, budget and delivery time.</p>
+      <div className="actions">
         <Link className="button orange" to="/try">
           Try Genie <ArrowRight />
         </Link>
-        <small>No account needed for the demo</small>
-      </section>
-      <section className="panel sample">
-        <p>Example request</p>
-        <div className="bubble">Spicy veg under ₹300, in 30 minutes.</div>
-        <b className="flex items-center gap-2">
-          <Mark />
-          Genie
-        </b>
-        <div className="reply">I’ll check the menu against your limits.</div>
-        <div className="example">
-          <Food name="Masala Dosa" />
-          <div>
-            <strong>What I’ll check</strong>
-            <span>
-              <Leaf /> Vegetarian
-            </span>
-            <span>
-              <Clock /> Within 30 min
-            </span>
-          </div>
-        </div>
-        <div className="line">
-          Spicy <span>·</span> Under ₹300 <span>·</span> Approval required
-        </div>
-      </section>
+        <Link className="pill" to="/login">
+          Sign in
+        </Link>
+      </div>
+      <small>Private demo · No account needed</small>
     </main>
   );
 }
@@ -122,13 +86,15 @@ export function Access({
     };
     let created = false;
     try {
-      if (demo)
+      if (demo) {
+        const { city, latitude, longitude } = addressData(data);
         await api("/auth/demo", {
+          setup: { ...prefData(data), city, latitude, longitude },
           eligible_adult_in_india: data.has("adult"),
           synthetic_only: data.has("synthetic"),
           accept_provider_processing: data.has("processing"),
         });
-      else {
+      } else {
         if (signup && !credentials) {
           if (login.password !== data.get("confirm")) {
             setError("Passwords must match.");
@@ -168,7 +134,6 @@ export function Access({
         <Brand />
         {home ? (
           <div className="flex items-center gap-5">
-            <Link to="/login">Sign in</Link>
             <Link className="button" to="/signup">
               Create account
             </Link>
@@ -195,53 +160,40 @@ export function Access({
       ) : demo ? (
         <main className="panel consent">
           <form onSubmit={submit}>
-            <h1>Try Genie</h1>
-            <h2>Your own private demo.</h2>
-            <p>
-              Orders are simulated. No payment is taken. This temporary account
-              is separate from registered accounts.
-            </p>
-            <label className="check">
-              <input required type="checkbox" name="adult" />
-              I’m 18 or older and eligible to use this demo in India.
-            </label>
-            <label className="check">
-              <input required type="checkbox" name="synthetic" />
-              I’ll use sample details only, without personal data.
-            </label>
-            <label className="check">
-              <input required type="checkbox" name="processing" />I agree to
-              processing by Groq or Gemini. Messages may be retained or
-              reviewed.
-            </label>
-            {error && <p role="alert">{error}</p>}
-            <button disabled={busy} className="button">
-              Start demo
-            </button>
-            <Link className="link" to="/login">
-              Sign in instead
-            </Link>
+            <section className="stack">
+              <h1>Try Genie</h1>
+              <Location sampleOnly />
+              <PreferencesFields />
+            </section>
+            <section className="stack privacy">
+              <Mark />
+              <h2>Your private demo</h2>
+              <p>
+                Use sample details only. Orders are simulated and no payment is
+                taken.
+              </p>
+              <label className="check">
+                <input required type="checkbox" name="adult" />
+                I’m 18 or older and eligible to use this demo in India.
+              </label>
+              <label className="check">
+                <input required type="checkbox" name="synthetic" />
+                I’ll use sample details only, without personal data.
+              </label>
+              <label className="check">
+                <input required type="checkbox" name="processing" />I agree to
+                processing by Groq or Gemini. Messages may be retained or
+                reviewed.
+              </label>
+              {error && <p role="alert">{error}</p>}
+              <button disabled={busy} className="button">
+                Start demo
+              </button>
+              <Link className="link" to="/login">
+                Sign in instead
+              </Link>
+            </section>
           </form>
-          <aside>
-            <h2>Your sample profile</h2>
-            <p>
-              <MapPin />
-              Bengaluru
-            </p>
-            <p>
-              <Leaf />
-              Vegetarian
-            </p>
-            <p>
-              <NutOff />
-              Exclude peanuts
-            </p>
-            <p>
-              <Wallet />
-              ₹500 default budget
-            </p>
-            <Tiffin />
-          </aside>
         </main>
       ) : (
         <main className={"auth-grid " + (credentials ? "setup" : "")}>
@@ -266,7 +218,7 @@ export function Access({
                 ? "Genie checks your choices before adding a dish."
                 : "Pick up where you left off with Genie."}
             </p>
-            <Tiffin />
+            <Mark />
           </section>
           <form className="panel" onSubmit={submit} key={String(!!credentials)}>
             <h2>

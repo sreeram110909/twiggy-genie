@@ -1,7 +1,15 @@
 import { Link, useNavigate } from "react-router";
-import { ShoppingBag, Minus, Plus, Pencil, Trash2 } from "lucide-react";
-import { Tiffin, Food } from "../components/Brand";
-import { diets, label } from "./Preferences";
+import {
+  ShoppingBasket,
+  ShoppingBag,
+  Compass,
+  Minus,
+  Plus,
+  Pencil,
+  Trash2,
+} from "lucide-react";
+import { Food } from "../components/Brand";
+import { menus, label } from "./Preferences";
 import { money, paise, remaining } from "../lib/money";
 import type { Genie } from "./useGenie";
 import type { Issue, Line } from "../api/contracts";
@@ -96,17 +104,28 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
   return (
     <div className="basket stack">
       <h2 className="flex items-center gap-3">
-        <ShoppingBag /> Your basket
+        <ShoppingBag /> Your cart{" "}
+        <span className="num">
+          {c.items.reduce((n, item) => n + item.quantity, 0)}
+        </span>
       </h2>
       {!c.items.length ? (
         <div className="empty">
-          <Tiffin />
-          <h3>Your basket is empty</h3>
-          <p>Add a dish or ask Genie.</p>
+          <span className="art">
+            <ShoppingBasket size={50} strokeWidth={1.25} />
+          </span>
+          <h3>Your cart is empty</h3>
+          <p>Ask Genie for a suggestion or pick a dish from Explore.</p>
+          <Link className="button" to="/explore" onClick={close}>
+            <Compass size={18} /> Explore menu
+          </Link>
         </div>
       ) : (
         <>
-          <h3>{c.restaurant?.name}</h3>
+          <div className="row restaurant">
+            <h3>{c.restaurant?.name}</h3>
+            <small>{c.eta_minutes} min</small>
+          </div>
           {c.items.map((line) => (
             <div key={line.dish_id} className="basket-line">
               <Food name={line.name} />
@@ -164,7 +183,7 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
           {hasRequest && (
             <>
               <dt>Diet</dt>
-              <dd>{diets[limits.diet]}</dd>
+              <dd>{menus[limits.diet]}</dd>
               <dt>Exclude</dt>
               <dd>{excluded.map(label).join(", ") || "None selected"}</dd>
               <dt>Budget</dt>
@@ -190,18 +209,25 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
       )}
       {c.items.length ? (
         <>
-          <progress
-            max={Math.max(1, Number(max))}
-            value={Number(c.total)}
-            aria-label="Basket spend"
-          />
-          <p>{remaining(c.total, max, strict)}</p>
-          <hr />
-          <h2 className="row">
+          <h2 className="row total">
             Total <span>{money(c.total)}</span>
           </h2>
+          <div className="budget">
+            <div className="row">
+              <b>{remaining(c.total, max, strict)}</b>
+              <span>
+                {strict ? "Under " : ""}
+                {money(max)} limit
+              </span>
+            </div>
+            <progress
+              max={Math.max(1, Number(max))}
+              value={Number(c.total)}
+              aria-label="Basket spend"
+            />
+          </div>
           <button
-            className="button"
+            className="button orange checkout"
             disabled={disabled}
             onClick={() => {
               close();
@@ -209,12 +235,8 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
                 t.preview &&
                 Date.parse(t.preview.expires_at) > Date.now() + g.session.offset
               ) {
+                g.setReview(true);
                 navigate("/genie");
-                requestAnimationFrame(() =>
-                  document
-                    .querySelector(".approval")
-                    ?.scrollIntoView({ block: "end" }),
-                );
                 return;
               }
               void g.send({ message: "preview" }, "Review my order");
@@ -224,7 +246,11 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
           </button>
         </>
       ) : null}
-      <small>Genie asks before placing an order. Simulated orders only.</small>
+      {c.items.length > 0 && (
+        <small className="lock">
+          You’ll confirm before ordering · Simulation only
+        </small>
+      )}
     </div>
   );
 }

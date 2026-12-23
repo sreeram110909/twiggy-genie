@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<title>Genie, the Twiggy chef</title>
+<style>
+#head{transform-origin:100px 130px}#eyes{transform-origin:100px 102px}
+@media (prefers-reduced-motion:no-preference) {
+#eyes {animation:blink 3.8s ease-in-out infinite}
+#head {animation:nod 4.2s ease-in-out infinite}
+@keyframes nod{0%,100%{transform:rotate(-2deg) translateY(1px)}50%{transform:rotate(2deg) translateY(-3px)}}
+@keyframes blink{0%,42%,47%,100%{transform:scaleY(1)}44.5%{transform:scaleY(.08)}}
+}
+</style>
+<defs><clipPath id="circle"><circle cx="100" cy="100" r="100"/></clipPath>
+<radialGradient id="iv" cx=".42" cy=".27" r=".73"><stop stop-color="#fff"/><stop offset=".44" stop-color="#fffdf6"/><stop offset=".77" stop-color="#e0d9d2"/><stop offset=".9" stop-color="#b7aead"/><stop offset="1" stop-color="#ffe6ae"/></radialGradient>
+<radialGradient id="glass" cx=".5" cy=".75" r=".72"><stop stop-color="#252022"/><stop offset=".46" stop-color="#151419"/><stop offset=".77" stop-color="#2e2c31"/><stop offset=".91" stop-color="#4b4746"/><stop offset="1" stop-color="#151518"/></radialGradient>
+<linearGradient id="metal" x2=".06" y2="1"><stop stop-color="#474042"/><stop offset=".15" stop-color="#fff"/><stop offset=".36" stop-color="#aea7a8"/><stop offset=".79" stop-color="#534844"/><stop offset=".9" stop-color="#ece3d5"/><stop offset="1" stop-color="#888180"/></linearGradient>
+<linearGradient id="reflect" x2=".35" y2=".83"><stop stop-color="white" stop-opacity=".64"/><stop offset=".6" stop-color="white" stop-opacity="0"/></linearGradient>
+<radialGradient id="gold" cx=".45" cy=".27" r=".7"><stop stop-color="#ffffcc"/><stop offset=".38" stop-color="#fff335"/><stop offset=".86" stop-color="#ffa713"/><stop offset="1" stop-color="#d26507"/></radialGradient>
+<filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
+</defs><circle cx="100" cy="100" r="100" fill="#faff61"/><g clip-path="url(#circle)"><g transform="translate(4 18) scale(.96)">
+<path d="M30 212Q34 161 78 149H122Q166 161 170 212" fill="url(#iv)"/>
+<path d="M55 216Q52 153 100 152Q148 153 145 216" fill="url(#iv)"/>
+<path d="M91 166V210H126V165" fill="none" stroke="#d3c6bb" stroke-width="1.5"/>
+<circle cx="100" cy="190" r="3" fill="url(#metal)"/><circle cx="116" cy="190" r="3" fill="url(#metal)"/>
+<path d="M51 148Q58 173 89 169Q70 174 70 194Q91 191 100 170Q112 181 134 169L148 148" fill="url(#gold)"/>
+<ellipse cx="101" cy="161" rx="13" ry="12" fill="url(#gold)"/>
+<g id="head">
+<rect x="15" y="78" width="170" height="50" rx="22" fill="url(#metal)"/>
+<rect x="17" y="81" width="166" height="44" rx="17" fill="url(#iv)"/>
+<rect x="23" y="77" width="154" height="53" rx="20" fill="url(#gold)"/>
+<path d="M28 103C28 59 46 36 100 36S172 59 172 103C172 144 148 159 100 159S28 144 28 103" fill="url(#iv)"/>
+<rect x="38" y="60" width="124" height="88" rx="41" fill="url(#metal)"/>
+<rect x="40" y="62" width="120" height="83" rx="39" fill="url(#glass)" stroke="#75665a"/>
+<path d="M48 104Q48 64 91 66H111Q135 66 147 83Q119 77 85 88Q59 97 48 112" fill="url(#reflect)"/>
+<path d="M51 123Q62 143 101 139Q141 140 150 116" fill="none" stroke="#f1bea1" stroke-width="1.7" opacity=".53"/>
+<g id="eyes" fill="#fffbd1"><g fill="#ffab2c" filter="url(#glow)"><rect x="68" y="91" width="11" height="21" rx="5"/><rect x="121" y="91" width="11" height="21" rx="5"/></g><rect x="69" y="92" width="9" height="19" rx="5"/><rect x="122" y="92" width="9" height="19" rx="5"/></g>
+<path d="M90 114Q100 126 110 114" fill="none" stroke="#fffad0" stroke-width="4" stroke-linecap="round"/>
+<g transform="rotate(-9 100 47)"><path d="M56 56L52 48C25 44 30 6 62 11C75 -8 110 -4 116 10C150 -1 165 39 135 47L132 55Z" fill="url(#iv)"/><path d="M63 10Q64 29 74 33Q61 23 63 10M116 10Q118 27 112 34Q122 27 116 10" fill="#ccc2bb" opacity=".55"/><rect x="54" y="41" width="83" height="17" rx="8.5" fill="url(#iv)"/><path d="M62 43H129" stroke="white" stroke-width="2"/></g>
+</g></g></g></svg>

@@ -1,13 +1,26 @@
 import { Tracking } from "./Orders";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
-import { ArrowUp, CheckCircle2, Clock, TriangleAlert } from "lucide-react";
+import {
+  Send,
+  CheckCircle2,
+  Clock,
+  TriangleAlert,
+  IndianRupee,
+  Leaf,
+  History,
+  Flame,
+  MessageCircleMore,
+  CodeXml,
+  ChevronDown,
+  X,
+} from "lucide-react";
 import { Food, Mark } from "../components/Brand";
 import { money } from "../lib/money";
 import type { Genie } from "./useGenie";
 import { IssueText } from "./Basket";
 import { label, diets } from "./Preferences";
-import { Discovery } from "./Discovery";
+import { DishPicture } from "./DishPicture";
 
 export function Timer({ until, offset }: { until: string; offset: number }) {
   const [now, tick] = useState(Date.now);
@@ -29,21 +42,14 @@ function Trace({ trace }: { trace: Genie["live"] }) {
   if (!trace.steps.length)
     return trace.progress ? <p role="status">{trace.progress}…</p> : null;
   return (
-    <details
-      className="trace"
-      onToggle={(e) => {
-        if (
-          e.currentTarget.open &&
-          !e.currentTarget.closest(".transcript")?.querySelector(".option")
-        )
-          e.currentTarget
-            .closest(".transcript")
-            ?.lastElementChild?.scrollIntoView({ block: "end" });
-      }}
-    >
+    <details className="trace">
       <summary>
-        {trace.steps.length} MCP {trace.steps.length === 1 ? "call" : "calls"} ·{" "}
-        {trace.progress || trace.steps.at(-1)?.message}
+        <CodeXml size={18} /> MCP tool calls{" "}
+        <small>
+          {trace.steps.filter((step) => step.status).length} /{" "}
+          {trace.steps.length} finished
+        </small>
+        <ChevronDown size={16} />
       </summary>
       {trace.steps.map((s, i) => (
         <div className="step" key={i}>
@@ -81,6 +87,11 @@ function Decision({ g }: { g: Genie }) {
   const id = t.decision_id,
     preview = t.preview;
   const high = t.state === "AWAITING_HIGH_VALUE_APPROVAL";
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (g.review && dialog.current && !dialog.current.open)
+      dialog.current.showModal();
+  });
   const [, tick] = useState(0);
   useEffect(() => {
     if (preview) {
@@ -199,72 +210,106 @@ function Decision({ g }: { g: Genie }) {
   if (!id) return null;
   if (preview) {
     const c = preview.cart;
+    if (!g.review)
+      return (
+        <button className="button self-start" onClick={() => g.setReview(true)}>
+          Review order · {money(c.total)}
+        </button>
+      );
+    const trace = g.history.get(t.revision)?.trace;
     const name = g.profile.addresses.find((a) => a.is_default)?.label;
     return (
-      <section className={"card stack approval " + (high ? "warning" : "")}>
-        <h2>
-          {high
-            ? "Confirm this amount separately"
-            : "Ready to place this order?"}
-        </h2>
-        {high && (
-          <p>
-            Orders above ₹2,000 require a second approval. No order has been
-            placed yet.
-          </p>
-        )}
-        <div className="flex items-center gap-2">
-          <Clock size={18} /> Preview expires in{" "}
-          <Timer until={preview.expires_at} offset={g.session.offset} />
-        </div>
-        <hr />
-        <b>
-          {c.restaurant?.name} · {c.eta_minutes} min
-        </b>
-        {c.items.map((i) => (
-          <div key={i.dish_id}>
-            <div className="row">
-              <b>
-                {i.quantity} × {i.name}
-              </b>
-              <b>{money(i.line_total)}</b>
-            </div>
-            <small>
-              {diets[i.veg_type] || i.veg_type} ·{" "}
-              {i.allergens.length
-                ? "Contains " + i.allergens.map(label).join(", ")
-                : "No allergens listed"}
-            </small>
+      <dialog
+        key={id}
+        className="review"
+        aria-labelledby="review-title"
+        ref={dialog}
+        onCancel={(e) => {
+          e.preventDefault();
+          if (!g.busy) act("decline", "No, go back");
+        }}
+      >
+        <section className={"stack approval " + (high ? "warning" : "")}>
+          <div className="row">
+            <h2 id="review-title">
+              {high ? "Confirm this amount separately" : "Review order"}
+            </h2>
+            <button
+              className="icon"
+              disabled={g.busy}
+              aria-label="Decline and close"
+              onClick={() => act("decline", "No, go back")}
+            >
+              <X />
+            </button>
           </div>
-        ))}
-        <p>
-          Deliver to {name} · {c.destination.city} · Estimated{" "}
-          {new Date(preview.estimated_arrival).toLocaleTimeString("en-IN", {
-            hour: "numeric",
-            minute: "2-digit",
-          })}
-        </p>
-        <div className="actions">
-          <button
-            className="button orange"
-            disabled={g.busy}
-            onClick={() => {
-              if (
-                Date.parse(preview.expires_at) >
-                Date.now() + g.session.offset
-              )
-                act(
-                  "approve",
-                  high ? "Confirm this amount" : "Yes, place order",
-                );
-            }}
-          >
-            {high ? "Confirm amount" : "Yes, place order"} · {money(c.total)}
-          </button>
-          {decline}
-        </div>
-        <small>Simulated order · No payment</small>
-      </section>
+          {high && (
+            <p>
+              Orders above ₹2,000 require a second approval. No order has been
+              placed yet.
+            </p>
+          )}
+          <div className="flex items-center gap-2">
+            <Clock size={18} /> Preview expires in{" "}
+            <Timer until={preview.expires_at} offset={g.session.offset} />
+          </div>
+          <hr />
+          <b>
+            {c.restaurant?.name} · {c.eta_minutes} min
+          </b>
+          {c.items.map((i) => (
+            <div className="review-item" key={i.dish_id}>
+              <Food name={i.name} />
+              <div className="grow">
+                <div className="row">
+                  <b>
+                    {i.quantity} × {i.name}
+                  </b>
+                  <b>{money(i.line_total)}</b>
+                </div>
+                <small>
+                  {diets[i.veg_type] || i.veg_type} ·{" "}
+                  {i.allergens.length
+                    ? "Contains " + i.allergens.map(label).join(", ")
+                    : "No allergens listed"}
+                </small>
+              </div>
+            </div>
+          ))}
+          <div className="row total">
+            <b>Total</b>
+            <b>{money(c.total)}</b>
+          </div>
+          <p>
+            Deliver to {name} · {c.destination.city} · Estimated{" "}
+            {new Date(preview.estimated_arrival).toLocaleTimeString("en-IN", {
+              hour: "numeric",
+              minute: "2-digit",
+            })}
+          </p>
+          {trace && <Trace trace={trace} />}
+          <small>Demo order only. No payment or delivery.</small>
+          <div className="stack">
+            <button
+              className="button orange"
+              disabled={g.busy}
+              onClick={() => {
+                if (
+                  Date.parse(preview.expires_at) >
+                  Date.now() + g.session.offset
+                )
+                  act(
+                    "approve",
+                    high ? "Confirm this amount" : "Yes, place order",
+                  );
+              }}
+            >
+              {high ? "Confirm amount" : "Yes, place order"} · {money(c.total)}
+            </button>
+            {decline}
+          </div>
+        </section>
+      </dialog>
     );
   }
   if (t.decision_kind === "revise" && t.proposed_limits?.max_total)
@@ -291,7 +336,7 @@ function Decision({ g }: { g: Genie }) {
   const replace = t.decision_kind === "replace",
     switching = t.decision_kind === "switch";
   return (
-    <div className="stack">
+    <div className="stack choices">
       <h3>
         {switching
           ? "Replace your entire basket?"
@@ -303,40 +348,128 @@ function Decision({ g }: { g: Genie }) {
               "?"
             : "Which option would you like?"}
       </h3>
-      {t.options.map((d, i) => (
-        <section className="card option" key={d.dish_id}>
-          <div className="row">
-            <Food name={d.name} />
-            <div className="grow">
-              <b>
+      <div className="matches">
+        {t.options.map((d, i) => (
+          <section className="dish option" key={d.dish_id}>
+            <DishPicture d={d} />
+            <div className="caption">
+              <h3>
                 {t.quantity} × {d.name}
-              </b>
+              </h3>
+              <small>
+                {d.restaurant} · {diets[d.veg_type] || d.veg_type} · Spice{" "}
+                {d.spice_level}/5
+              </small>
               <p>
-                {d.restaurant} · {d.basket_eta_minutes} min
+                {d.allergens.length
+                  ? "Contains " + d.allergens.map(label).join(", ")
+                  : "No allergens listed"}
               </p>
-              <strong>{money(d.basket_total)} basket</strong>
+              <div className="row">
+                <strong>{money(d.basket_total)} cart</strong>
+                <button
+                  className="button orange"
+                  disabled={g.busy}
+                  onClick={() => act("select", "Choose " + d.name, i + 1)}
+                >
+                  {switching ? "Switch cart" : replace ? "Replace" : "Add"}
+                </button>
+              </div>
+              <details>
+                <summary>Why this fits</summary>
+                <p>
+                  {money(d.unit_price)} each · {d.basket_eta_minutes} min ·
+                  Matches your current limits
+                </p>
+              </details>
             </div>
-            <button
-              className="button orange"
-              disabled={g.busy}
-              onClick={() => act("select", "Choose " + d.name, i + 1)}
-            >
-              {switching ? "Switch basket" : replace ? "Replace" : "Add"}
-            </button>
-          </div>
-          <details open={i === 0}>
-            <summary>Why this fits</summary>
-            <p className="fits">
-              {diets[d.veg_type] || d.veg_type} · Spice {d.spice_level}/5 ·{" "}
-              {d.allergens.length
-                ? "Contains " + d.allergens.map(label).join(", ")
-                : "No allergens listed"}{" "}
-              · {money(d.unit_price)} each
-            </p>
-          </details>
-        </section>
-      ))}
+          </section>
+        ))}
+      </div>
       <div>{decline}</div>
+    </div>
+  );
+}
+function Greeting({ g }: { g: Genie }) {
+  const hour = new Date().getHours();
+  const title =
+    hour < 5 || hour >= 23 ? (
+      <>
+        Looking for a<br />
+        midnight snack?
+      </>
+    ) : hour < 12 ? (
+      <>
+        What’s for breakfast
+        <br />
+        today?
+      </>
+    ) : hour < 17 ? (
+      <>
+        What’s for lunch
+        <br />
+        today?
+      </>
+    ) : (
+      <>
+        What are you
+        <br />
+        craving tonight?
+      </>
+    );
+  const live = g.session.inference_status === "available";
+  const chips = live
+    ? [
+        {
+          Icon: IndianRupee,
+          text: "Under ₹300",
+          draft: "Show me dishes under ₹300",
+        },
+        {
+          Icon: Clock,
+          text: "In 30 min",
+          draft: "Show me dishes within 30 minutes",
+        },
+        { Icon: Leaf, text: "Vegetarian", draft: "Show me vegetarian dishes" },
+        { Icon: Flame, text: "Spicy", draft: "Find something spicy" },
+      ]
+    : [{ Icon: MessageCircleMore, text: "My cart", draft: "cart" }];
+  return (
+    <div className="intro">
+      <div className="greeting">
+        <Mark />
+        <h1>{title}</h1>
+        <p>
+          {live
+            ? "Tell me your cravings, budget and delivery time."
+            : "Choose dishes in Explore or use a guided command."}
+        </p>
+        <Link className="mobile" to="/profile">
+          {g.profile.addresses.find((a) => a.is_default)?.label} ·{" "}
+          {g.snapshot.cart.destination.city}
+        </Link>
+      </div>
+      <div className="suggestions">
+        {[...chips, { Icon: History, text: "My usual", draft: "my usual" }].map(
+          ({ Icon, text, draft }) => (
+            <button
+              key={text}
+              onClick={() => {
+                g.setDraft(draft);
+                document.getElementById("composer")?.focus();
+              }}
+            >
+              <Icon size={17} />
+              {text}
+            </button>
+          ),
+        )}
+        {!live && (
+          <Link className="pill" to="/explore">
+            Explore menu
+          </Link>
+        )}
+      </div>
     </div>
   );
 }
@@ -356,10 +489,10 @@ export function Chat({ g }: { g: Genie }) {
     !t.recovery_required &&
     !g.error
   )
-    return <Discovery g={g} home />;
+    return <Greeting g={g} />;
   return (
     <div className="stack transcript">
-      <h1>Chat with Genie</h1>
+      <h1 className="sr-only">Chat with Genie</h1>
       {t.messages.map((m, i) => {
         const record = g.history.get(m.revision ?? -1);
         if (m.role === "user")
@@ -369,57 +502,40 @@ export function Chat({ g }: { g: Genie }) {
             </div>
           );
         const last = i === t.messages.length - 1 && !g.pending;
-        const request = t.messages[i - 1];
+
         return (
           <section className="answer stack" key={i}>
             <b className="flex gap-2 items-center">
               <Mark />
               Genie
             </b>
-            {record && <Trace trace={record.trace} />}
             {record?.trace.issue && <IssueText issue={record.trace.issue} />}
-            {(!last && m.text.length > 155) ||
-            (last && (t.options.length || t.preview)) ? (
-              <details
-                open={
-                  last &&
-                  request?.role === "user" &&
-                  request.action === "my usual"
-                }
-              >
+            {!last && m.text.length > 155 ? (
+              <details>
                 <summary>Full response</summary>
                 <div className="message">{m.text}</div>
               </details>
             ) : (
               <div className="message">{m.text}</div>
             )}
+            {record && <Trace trace={record.trace} />}
           </section>
         );
       })}
       {g.pending ? (
         <>
           <div className="bubble">{g.pending}</div>
-          <b className="flex gap-2 items-center">
+          <b className="flex gap-2 items-center thinking">
             <Mark />
             Genie
           </b>
           <Trace trace={g.live} />
-          <div className="message">{g.live.text}</div>
+          <div role="status" className="message">
+            {g.live.text}
+          </div>
         </>
       ) : (
         <Decision g={g} />
-      )}
-      {g.session.inference_status === "exhausted" && (
-        <section className="card stack">
-          <h3>Your AI turns are used up</h3>
-          <p>
-            You can still browse the menu, change your basket and review an
-            order.
-          </p>
-          <Link to="/explore" className="button">
-            Explore dishes
-          </Link>
-        </section>
       )}
       {g.error && !g.snapshot.matched_order_id && <p role="alert">{g.error}</p>}
       {!g.busy &&
@@ -448,35 +564,52 @@ export function Chat({ g }: { g: Genie }) {
 }
 export function Composer({ g }: { g: Genie }) {
   return (
-    <form
-      className="composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const value = g.draft.trim();
-        if (value && !g.busy) {
-          g.setDraft("");
-          void g.send({ message: value }, value);
-        }
-      }}
-    >
-      <input
-        id="composer"
-        maxLength={1500}
-        value={g.draft}
-        placeholder="Message Genie…"
-        aria-label="Message Genie"
-        autoComplete="off"
-        onChange={(e) => g.setDraft(e.target.value)}
-      />
-      <button
-        className="icon orange"
-        aria-label="Send"
-        disabled={
-          g.busy || !g.draft.trim() || g.snapshot.conversation.recovery_required
-        }
+    <>
+      {" "}
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const value = g.draft.trim();
+          if (value && !g.busy) {
+            g.setDraft("");
+            void g.send({ message: value }, value);
+          }
+        }}
       >
-        <ArrowUp />
-      </button>
-    </form>
+        <div className="field">
+          <MessageCircleMore size={21} />
+          <input
+            id="composer"
+            maxLength={1500}
+            value={g.draft}
+            placeholder={
+              g.session.inference_status === "available"
+                ? "Ask Genie for anything…"
+                : "Try cart, my usual or preview"
+            }
+            aria-label="Message Genie"
+            autoComplete="off"
+            onChange={(e) => g.setDraft(e.target.value)}
+          />
+        </div>
+        <button
+          className="icon orange"
+          aria-label="Send"
+          disabled={
+            g.busy ||
+            !g.draft.trim() ||
+            g.snapshot.conversation.recovery_required
+          }
+        >
+          <Send />
+        </button>
+      </form>
+      <p className="foot">
+        {g.session.inference_status === "available"
+          ? "Try “Spicy veg under ₹300, within 30 min. No peanuts.”"
+          : "Guided commands and manual ordering use no AI credits."}
+      </p>
+    </>
   );
 }

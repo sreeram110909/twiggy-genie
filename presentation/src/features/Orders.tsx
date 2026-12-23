@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { Link, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronRight, ShoppingBag } from "lucide-react";
-import { Food } from "../components/Brand";
+import { Food, Mark } from "../components/Brand";
 import { label } from "./Preferences";
 import { money } from "../lib/money";
 import { api, request, errorText } from "../api/client";
@@ -233,9 +233,15 @@ export function Tracking({
             : status(o.order_status)}
         </small>
       </div>
-      <b role="status">
-        {status(o.order_status)} · {money(o.total)}
-      </b>
+      <div className="order-state">
+        <Mark />
+        <div>
+          <h2 role="status">{status(o.order_status)}</h2>
+          <p>
+            {o.restaurant || o.restaurant_id} · {money(o.total)}
+          </p>
+        </div>
+      </div>
       {stage >= 0 && (
         <ol>
           {stages.map((s, i) => (

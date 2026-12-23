@@ -7,6 +7,10 @@ export const diets: Record<string, string> = {
   eggetarian: "Eggetarian",
   nonveg: "Non-veg",
 };
+export const menus: Record<string, string> = {
+  ...diets,
+  nonveg: "Veg + non-veg",
+};
 export const allergens = [
   "peanut",
   "tree_nut",
@@ -47,33 +51,47 @@ export function prefData(form: FormData) {
     budget: amount(String(form.get("budget"))),
   };
 }
-export function Location({ address }: { address?: Address }) {
+export function Location({
+  address,
+  sampleOnly = false,
+}: {
+  address?: Address;
+  sampleOnly?: boolean;
+}) {
   const [advanced, setAdvanced] = useState(!!address);
-  const [city, setCity] = useState(address?.city || "Bengaluru");
+  const [city, setCity] = useState(address?.city || "");
   return (
     <>
       <label>
-        City
+        {sampleOnly ? "Sample delivery location" : "Delivery city"}
         <select
           name="city"
+          required
           value={city}
           onChange={(e) => setCity(e.target.value)}
         >
+          <option value="" disabled>
+            Choose a city
+          </option>
           {Object.keys(cities).map((s) => (
             <option key={s}>{s}</option>
           ))}
         </select>
       </label>
-      {!advanced && <p className="notice">Sample delivery location · {city}</p>}
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={advanced}
-          name="custom"
-          onChange={(e) => setAdvanced(e.target.checked)}
-        />
-        Advanced · enter address and coordinates
-      </label>
+      {city && !advanced && !sampleOnly && (
+        <p className="notice">Sample delivery location · {city}</p>
+      )}
+      {!sampleOnly && (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={advanced}
+            name="custom"
+            onChange={(e) => setAdvanced(e.target.checked)}
+          />
+          Advanced · enter address and coordinates
+        </label>
+      )}
       {advanced && (
         <>
           <label>
@@ -127,14 +145,15 @@ export function PreferencesFields({ profile }: { profile?: Preferences }) {
       <fieldset>
         <legend>Your diet</legend>
         <div className="chips">
-          {Object.entries(diets).map(([k, v]) => (
+          {Object.entries(menus).map(([k, v]) => (
             <label key={k}>
               <input
                 className="sr-only"
                 type="radio"
                 name="diet"
                 value={k}
-                defaultChecked={(profile?.diet || "veg") === k}
+                required
+                defaultChecked={profile?.diet === k}
               />
               {v}
             </label>
@@ -142,7 +161,7 @@ export function PreferencesFields({ profile }: { profile?: Preferences }) {
         </div>
       </fieldset>
       <fieldset>
-        <legend>Exclude allergens</legend>
+        <legend>Exclude allergens (optional)</legend>
         <div className="chips">
           {allergens.map((k) => (
             <label key={k}>
@@ -157,14 +176,19 @@ export function PreferencesFields({ profile }: { profile?: Preferences }) {
           ))}
         </div>
       </fieldset>
+      <small>
+        Check listed allergens. Cross-contact information is unavailable.
+      </small>
       <label>
-        Default budget (₹)
+        Whole cart budget (₹)
         <input
           type="number"
           min="0"
           step=".01"
           name="budget"
-          defaultValue={profile?.budget || "500"}
+          placeholder="Enter amount"
+          inputMode="decimal"
+          defaultValue={profile?.budget ?? ""}
           required
         />
       </label>

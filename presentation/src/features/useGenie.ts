@@ -51,6 +51,9 @@ export type AccessState = Session & { offset: number };
 export function useGenie(session: AccessState) {
   const client = useQueryClient(),
     navigate = useNavigate();
+  const [review, setReview] = useState(true);
+  // Temporary Explore ranking only. Workspace is keyed by the authenticated session.
+  const [taste, setTaste] = useState({ likes: "", dislikes: "", spice: "" });
   const [live, update] = useReducer(reduce, empty),
     [pending, setPending] = useState("");
   const [history, remember] = useState<Map<number, RecordTurn>>(new Map());
@@ -107,7 +110,9 @@ export function useGenie(session: AccessState) {
     controller.current = abort;
     setPending(label);
     report("");
-    navigate("/genie");
+    const manual = "basket_edit" in input;
+    setReview(!manual);
+    if (!manual) navigate("/genie");
     let trace = empty,
       completed = false;
     update({ type: "turn_started", revision: state.conversation.revision });
@@ -136,6 +141,8 @@ export function useGenie(session: AccessState) {
           finish(true);
           setPending("");
           const c = event.conversation;
+          if (manual && (c.recovery_required || (!c.preview && c.decision_id)))
+            navigate("/genie");
           remember((old) =>
             new Map([...old].slice(-3)).set(c.revision, {
               input: label,
@@ -178,6 +185,10 @@ export function useGenie(session: AccessState) {
   }
   return {
     session,
+    review,
+    setReview,
+    taste,
+    setTaste,
     profile: profile.data!,
     snapshot: state!,
     loading: profile.isPending || snapshot.isPending,

@@ -2,9 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useParams, useSearchParams } from "react-router";
 import { useState, useEffect, useRef } from "react";
 import {
-  ArrowUpRight,
-  Clock,
-  Star,
+  Search,
   Plus,
   ArrowLeft,
   ChevronRight,
@@ -19,9 +17,10 @@ import type {
   Edit,
 } from "../api/contracts";
 import { amount, money } from "../lib/money";
-import { Food, photo, Mark } from "../components/Brand";
+import { DishPicture } from "./DishPicture";
+import { Food, photo } from "../components/Brand";
 import type { Genie } from "./useGenie";
-import { label, diets } from "./Preferences";
+import { label, diets, menus } from "./Preferences";
 import { Stepper, IssueText } from "./Basket";
 type Filters = Bound & {
   max_price?: number;
@@ -40,7 +39,7 @@ const filterNames = {
   min_spice: "Spice ≥",
   max_spice: "Spice ≤",
 };
-export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
+export function Discovery({ g }: { g: Genie }) {
   const { cart: c, conversation: t } = g.snapshot;
   const { restaurantId: rid, dishId: did } = useParams();
   const [params] = useSearchParams();
@@ -50,7 +49,13 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
     [query, search] = useState(""),
     [filter, apply] = useState<Filters>({}),
     [qty, quantity] = useState(1),
-    [dishes, tab] = useState(false);
+    [dishes, tab] = useState(true),
+    [limit, show] = useState(18);
+  const [quick, choose] = useState("All");
+  const [filterError, showError] = useState("");
+  useEffect(() => {
+    show(18);
+  }, [query, filter, quick]);
   const [proposed, propose] = useState<Edit>();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -59,6 +64,15 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
   }, [text]);
   const criteria = {
     ...filter,
+    ...(quick === "Under ₹100"
+      ? { max_price: Math.min(filter.max_price ?? 100, 99.99) }
+      : {}),
+    ...(quick === "Spicy"
+      ? { min_spice: Math.max(filter.min_spice ?? 0, 4) }
+      : {}),
+    ...(quick === "In 20 min"
+      ? { max_eta_minutes: Math.min(filter.max_eta_minutes ?? 20, 20) }
+      : {}),
     ...(query ? { query } : {}),
     quantity: qty,
     switch: switching,
@@ -95,10 +109,39 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
   });
   const groups = result.data?.restaurants ?? [];
   const all = groups.flatMap((r) => r.dishes.map((d) => ({ r, d })));
+  const matches = (raw: string, text: string) =>
+    raw
+      .toLowerCase()
+      .split(",")
+      .some((word) => word.trim() && text.includes(word.trim()));
+  const seen = new Set<string>();
+  const ranked = all
+    .map(({ r, d }) => {
+      const text = (d.name + " " + r.cuisine).toLowerCase();
+      const score =
+        (matches(g.taste.dislikes, text)
+          ? -20
+          : matches(g.taste.likes, text)
+            ? 20
+            : 0) -
+        (g.taste.spice ? Math.abs(d.spice_level - Number(g.taste.spice)) : 0);
+      const key = d.name.split(" (")[0];
+      const fresh = !seen.has(key);
+      seen.add(key);
+      return { r, d, score, fresh, hasPhoto: !!photo(d.name) };
+    })
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(b.hasPhoto) - Number(a.hasPhoto) ||
+        Number(b.fresh) - Number(a.fresh) ||
+        a.d.basket_eta_minutes - b.d.basket_eta_minutes,
+    );
   const selected = all.find(({ d }) => d.dish_id === did);
   const disabled =
     g.busy ||
     result.isFetching ||
+    text.trim() !== query ||
     t.recovery_required ||
     result.data?.version !== c.version;
   function add(d: Offer) {
@@ -110,7 +153,7 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
       quantity: qty,
       replace_dish_id: replace || undefined,
       max_total: filter.max_total,
-      max_eta_minutes: filter.max_eta_minutes,
+      max_eta_minutes: criteria.max_eta_minutes,
     };
     if (switching || replace) {
       propose(edit);
@@ -120,14 +163,41 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
     void g.send({ basket_edit: edit }, "Add " + qty + " × " + d.name);
   }
   function plus(d: Offer) {
+    const item = c.items.find((i) => i.dish_id === d.dish_id);
+    if (item && !replace && !switching)
+      return (
+        <Stepper
+          remove
+          value={item.quantity}
+          name={item.name}
+          disabled={disabled}
+          change={(n) => {
+            if (n > item.quantity) {
+              add(d);
+              return;
+            }
+            void g.send(
+              {
+                basket_edit: {
+                  operation: n ? "set" : "remove",
+                  quantity: n || undefined,
+                  dish_id: item.dish_id,
+                  expected_version: c.version,
+                },
+              },
+              "Update " + item.name,
+            );
+          }}
+        />
+      );
     return (
       <button
-        className="icon orange"
+        className="button orange"
         aria-label={"Add " + d.name}
         disabled={disabled || !!d.issue}
         onClick={() => add(d)}
       >
-        <Plus />
+        <Plus size={16} /> Add
       </button>
     );
   }
@@ -146,133 +216,9 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
       your filters or switch restaurants.
     </p>
   ) : null;
-  if (home) {
-    const ready = all.filter(({ d }) => !d.issue && d.basket_eta_minutes <= 30);
-    const seen = new Set<string>(),
-      restaurants = new Set<string>();
-    const ranked = ready.sort(
-      (a, b) => Number(!!photo(b.d.name)) - Number(!!photo(a.d.name)),
-    );
-    const distinct = ranked.filter(({ r }) => {
-      if (restaurants.has(r.restaurant_id)) return false;
-      restaurants.add(r.restaurant_id);
-      return true;
-    });
-    const choices = [...distinct, ...ranked]
-      .filter(({ d }) => {
-        const key = photo(d.name) || d.name;
-        if (seen.has(key)) return false;
-        seen.add(key);
-        return true;
-      })
-      .slice(0, 3);
-    const prompts =
-      g.session.live_inference_allowed &&
-      g.session.inference_status === "available"
-        ? ["Something spicy under ₹300", "A light Jain lunch"]
-        : ["Show my cart", "Something nice"];
-    return (
-      <div className="home stack">
-        <div>
-          <b className="flex items-center gap-2">
-            <Mark />
-            Genie
-          </b>
-          <h1>
-            What sounds good
-            {g.session.account_kind === "demo" ? "" : ", " + g.profile.username}
-            ?
-          </h1>
-          <p>
-            {diets[g.snapshot.effective_limits.diet]} · {c.destination.city} ·{" "}
-            {g.snapshot.effective_limits.exclude_allergens.length
-              ? "Excluding " +
-                g.snapshot.effective_limits.exclude_allergens
-                  .map(label)
-                  .join(", ")
-              : "No saved exclusions"}
-          </p>
-        </div>
-        <div className="chips">
-          {[
-            "All",
-            "South Indian",
-            "North Indian",
-            "Street Food",
-            "Desserts",
-            "Chinese",
-          ].map((k) => (
-            <button
-              key={k}
-              className={
-                "pill " + ((filter.cuisine || "All") === k ? "active" : "")
-              }
-              onClick={() => apply(k === "All" ? {} : { cuisine: k })}
-            >
-              {k}
-            </button>
-          ))}
-        </div>
-        <section>
-          <div className="row mb-3">
-            <h2>Ready in 30 min</h2>
-            <Link className="accent" to="/explore">
-              Explore all <ArrowUpRight size={17} />
-            </Link>
-          </div>
-          {status ||
-            (!choices.length ? (
-              <p className="notice">
-                No eligible dishes within 30 minutes. Explore other delivery
-                times.
-              </p>
-            ) : (
-              <div className="tiles">
-                {choices.map(({ r, d }) => (
-                  <article className="tile" key={d.dish_id}>
-                    <Link to={route(r, d)}>
-                      <Food name={d.name} />
-                      <div>
-                        <b>{d.name}</b>
-                        <p>{r.name}</p>
-                        <small>
-                          <Star /> {d.rating} · <Clock /> {d.basket_eta_minutes}{" "}
-                          min
-                        </small>
-                      </div>
-                    </Link>
-                    <div className="row">
-                      <strong>{money(d.unit_price)}</strong>
-                      {plus(d)}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            ))}
-        </section>
-        <section>
-          <h3>Ask Genie</h3>
-          <div className="prompts">
-            {prompts.map((s) => (
-              <button
-                key={s}
-                className="pill"
-                onClick={() => {
-                  g.setDraft(s);
-                  document.getElementById("composer")?.focus();
-                }}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
   const restaurant = groups[0];
   return (
-    <div className="stack">
+    <div className="stack discovery">
       {rid ? (
         <Link
           className="accent"
@@ -285,129 +231,173 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
           <ArrowLeft size={18} />
           {did ? restaurant?.name : "All restaurants"}
         </Link>
-      ) : (
-        <b className="flex items-center gap-2">
-          <Mark />
-          Explore
-        </b>
-      )}
+      ) : null}
       {!did && (
         <>
-          <h1>
-            {rid
-              ? restaurant?.name
-              : replace
-                ? "Choose a replacement"
-                : "Explore " + c.destination.city}
-          </h1>
+          <div className="row browse-head">
+            <h1>
+              {rid
+                ? restaurant?.name
+                : replace
+                  ? "Choose a replacement"
+                  : "Explore"}
+            </h1>
+            <div className="search-box">
+              <Search size={17} />{" "}
+              <input
+                className="search"
+                aria-label="Search"
+                placeholder={
+                  rid ? "Search this menu" : "Search dishes or restaurants"
+                }
+                maxLength={100}
+                value={text}
+                onChange={(e) => set(e.target.value)}
+              />
+            </div>
+          </div>
           {rid && restaurant && (
             <p>
               {restaurant.cuisine} · {restaurant.rating} rating ·{" "}
               {restaurant.is_open ? "Open" : "Closed"} · {restaurant.open_hours}
             </p>
           )}
-          <input
-            className="search"
-            aria-label="Search"
-            placeholder={rid ? "Search this menu" : "Find a dish or restaurant"}
-            maxLength={100}
-            value={text}
-            onChange={(e) => set(e.target.value)}
-          />
+          <div className="limits row">
+            <span>
+              {g.session.live_inference_allowed
+                ? g.session.remaining_inference_turns +
+                  (g.session.remaining_inference_turns === 1
+                    ? " AI credit"
+                    : " AI credits") +
+                  " left · "
+                : ""}
+              Manual ordering uses no credits
+            </span>
+            <Link to="/profile">
+              {menus[g.snapshot.effective_limits.diet]} ·{" "}
+              {g.snapshot.effective_limits.exclude_allergens.length
+                ? "Excluding " +
+                  g.snapshot.effective_limits.exclude_allergens
+                    .map(label)
+                    .join(", ")
+                : "Check listed allergens"}
+            </Link>
+          </div>
           {!rid && (
             <>
-              <div className="actions">
-                {!replace && (
-                  <button
-                    className={"pill " + (!dishes ? "active" : "")}
-                    onClick={() => tab(false)}
-                  >
-                    Restaurants
-                  </button>
-                )}
-                <button
-                  className={"pill " + (dishes || replace ? "active" : "")}
-                  onClick={() => tab(true)}
-                >
-                  Dishes
-                </button>
-                {c.items.length > 0 && (
-                  <Link
-                    className="pill"
-                    to={switching ? "/explore" : "/explore?switch"}
-                  >
-                    {switching ? "Stay with basket" : "Switch restaurant"}
-                  </Link>
-                )}
-              </div>
-              <details className="card">
-                <summary>
-                  <SlidersHorizontal size={17} /> Filters{" "}
-                  {Object.keys(filter).length
-                    ? " · " + Object.keys(filter).length
-                    : ""}
-                </summary>
-                <form
-                  className="filters"
-                  onReset={() => apply({})}
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const data = new FormData(e.currentTarget);
-                    const f: Filters = {};
-                    for (const key of Object.keys(
-                      filterNames,
-                    ) as (keyof typeof filterNames)[]) {
-                      const v = String(data.get(key));
-                      if (v) f[key] = amount(v);
-                    }
-                    if (data.get("cuisine"))
-                      f.cuisine = String(data.get("cuisine"));
-                    apply(f);
-                  }}
-                >
-                  <label>
-                    Cuisine
-                    <input name="cuisine" maxLength={100} />
-                  </label>
-                  {Object.entries(filterNames).map(([k, v]) => (
-                    <label key={k}>
-                      {v}
-                      <input
-                        type="number"
-                        name={k}
-                        min="0"
-                        max={
-                          k.includes("spice") || k.includes("rating")
-                            ? 5
-                            : k.includes("minutes")
-                              ? 1440
-                              : 9999999
-                        }
-                        step={
-                          k.includes("minutes") || k.includes("spice")
-                            ? 1
-                            : 0.01
-                        }
-                      />
-                    </label>
+              <div className="filter-row">
+                <div className="actions quick">
+                  {["All", "Under ₹100", "Spicy", "In 20 min"].map((name) => (
+                    <button
+                      className={
+                        "pill " + (quick === name && dishes ? "active" : "")
+                      }
+                      key={name}
+                      aria-pressed={quick === name && dishes}
+                      onClick={() => {
+                        tab(true);
+                        choose(name);
+                      }}
+                    >
+                      {name}
+                    </button>
                   ))}
-                  <button className="button">Apply filters</button>
-                  <button type="reset" className="pill">
-                    Clear filters
-                  </button>
-                </form>
-              </details>
+                  {!replace && !Object.keys(filter).length && (
+                    <button
+                      className={"pill " + (!dishes ? "active" : "")}
+                      onClick={() => {
+                        choose("All");
+                        tab(false);
+                      }}
+                    >
+                      Restaurants
+                    </button>
+                  )}
+                  {c.items.length > 0 && (
+                    <Link
+                      className="pill"
+                      to={switching ? "/explore" : "/explore?switch"}
+                    >
+                      {switching ? "Stay with basket" : "Switch restaurant"}
+                    </Link>
+                  )}
+                </div>
+                <details className="filter-panel">
+                  <summary>
+                    <SlidersHorizontal size={17} /> Filters{" "}
+                    {Object.keys(filter).length
+                      ? " · " + Object.keys(filter).length
+                      : ""}
+                  </summary>
+                  <form
+                    className="filters"
+                    onReset={() => {
+                      apply({});
+                      choose("All");
+                      showError("");
+                    }}
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const data = new FormData(e.currentTarget);
+                      const f: Filters = {};
+                      try {
+                        for (const key of Object.keys(
+                          filterNames,
+                        ) as (keyof typeof filterNames)[]) {
+                          const v = String(data.get(key));
+                          if (v) f[key] = amount(v);
+                        }
+                        if (data.get("cuisine"))
+                          f.cuisine = String(data.get("cuisine"));
+                        apply(f);
+                        tab(true);
+                        showError("");
+                        e.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open");
+                      } catch {
+                        showError(
+                          "Enter a valid amount with up to two decimal places.",
+                        );
+                      }
+                    }}
+                  >
+                    <label>
+                      Cuisine
+                      <input name="cuisine" maxLength={100} />
+                    </label>
+                    {Object.entries(filterNames).map(([k, v]) => (
+                      <label key={k}>
+                        {v}
+                        <input
+                          type="number"
+                          name={k}
+                          min="0"
+                          max={
+                            k.includes("spice") || k.includes("rating")
+                              ? 5
+                              : k.includes("minutes")
+                                ? 1440
+                                : 9999999
+                          }
+                          step={
+                            k.includes("minutes") || k.includes("spice")
+                              ? 1
+                              : 0.01
+                          }
+                        />
+                      </label>
+                    ))}
+                    {filterError && <p role="alert">{filterError}</p>}
+                    <button className="button">Apply filters</button>
+                    <button type="reset" className="pill">
+                      Clear filters
+                    </button>
+                  </form>
+                </details>
+              </div>
             </>
           )}
-          <p>
-            {diets[g.snapshot.effective_limits.diet]} ·{" "}
-            {g.snapshot.effective_limits.exclude_allergens.length
-              ? "Excluding " +
-                g.snapshot.effective_limits.exclude_allergens
-                  .map(label)
-                  .join(", ")
-              : "Check each dish’s listed allergens"}
-          </p>
         </>
       )}
       {switching && (
@@ -415,6 +405,10 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
           Switching replaces every item in this basket. You’ll review before
           switching.
         </p>
+      )}
+      {g.pending && <p role="status">{g.pending}…</p>}
+      {!g.pending && g.history.get(t.revision)?.trace.issue && (
+        <IssueText issue={g.history.get(t.revision)!.trace.issue!} />
       )}
       {status}
       {did && selected && (
@@ -490,31 +484,52 @@ export function Discovery({ g, home = false }: { g: Genie; home?: boolean }) {
             )
           );
         })}
-      {!did &&
-        (rid || dishes || replace || !!Object.keys(filter).length) &&
-        all.map(({ d, r }) => (
-          <article className="card listing" key={d.dish_id}>
-            <Food name={d.name} />
-            <div>
-              {replace || Object.keys(filter).length ? (
-                <b>{d.name}</b>
-              ) : (
-                <Link to={route(r, d)}>
-                  <h3>{d.name}</h3>
-                </Link>
-              )}
-              <p>
-                {r.name} · {money(d.unit_price)} · {d.basket_eta_minutes} min ·
-                Spice {d.spice_level}/5
-              </p>
-              <small>
-                {d.allergens.map(label).join(", ") || "No allergens listed"}
-              </small>
-              {d.issue && <IssueText issue={{ status: d.issue }} />}
-            </div>
-            {plus(d)}
-          </article>
-        ))}
+      {!did && (rid || dishes || replace || !!Object.keys(filter).length) && (
+        <>
+          <div className="dish-grid">
+            {ranked.slice(0, limit).map(({ d, r }) => (
+              <article className="dish tile" key={d.dish_id}>
+                <DishPicture d={d} />
+                <div className="caption">
+                  <h3>
+                    <span
+                      className={"veg " + d.veg_type}
+                      aria-label={diets[d.veg_type] || d.veg_type}
+                      role="img"
+                    />
+                    {replace ||
+                    Object.keys(filter).length ||
+                    quick !== "All" ? (
+                      d.name
+                    ) : (
+                      <Link to={route(r, d)}>{d.name}</Link>
+                    )}
+                  </h3>
+                  <small>
+                    {r.name} · {diets[d.veg_type] || d.veg_type} · Spice{" "}
+                    {d.spice_level}/5
+                  </small>
+                  <p>
+                    {d.allergens.length
+                      ? "Contains " + d.allergens.map(label).join(", ")
+                      : "No allergens listed"}
+                  </p>
+                  {d.issue && <IssueText issue={{ status: d.issue }} />}
+                  <div className="row">
+                    <strong>{money(d.unit_price)}</strong>
+                    {plus(d)}
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+          {ranked.length > limit && (
+            <button className="pill" onClick={() => show(limit + 18)}>
+              Show more dishes
+            </button>
+          )}
+        </>
+      )}
       <dialog ref={dialog} aria-label="Confirm basket change">
         <h2>
           {switching ? "Replace your whole basket?" : "Replace this dish?"}

@@ -26,7 +26,9 @@ export function Account({ g }: { g: Genie }) {
       <p>
         {g.session.live_inference_allowed
           ? g.session.remaining_inference_turns +
-            " AI turns left. Basket controls still work after the limit."
+            (g.session.remaining_inference_turns === 1
+              ? " AI credit left."
+              : " AI credits left.")
           : "Guided commands and basket controls are available. Sign out to try the separate synthetic demo."}
       </p>
       {g.session.can_manage_mcp_tokens && (
@@ -171,6 +173,50 @@ export function ProfilePage({ g }: { g: Genie }) {
           Save changes
         </button>
       </form>
+      <section className="card stack">
+        <h2>Explore preferences</h2>
+        <p>
+          Sort matching dishes in this tab until you reload. These preferences
+          never replace allergy or diet checks.
+        </p>
+        <label>
+          Likes
+          <input
+            maxLength={100}
+            placeholder="Dishes or cuisines, separated by commas"
+            value={g.taste.likes}
+            onChange={(e) => g.setTaste({ ...g.taste, likes: e.target.value })}
+          />
+        </label>
+        <label>
+          Dislikes
+          <input
+            maxLength={100}
+            placeholder="Dish names to show last"
+            value={g.taste.dislikes}
+            onChange={(e) =>
+              g.setTaste({ ...g.taste, dislikes: e.target.value })
+            }
+          />
+        </label>
+        <label>
+          Preferred spice
+          <select
+            value={g.taste.spice}
+            onChange={(e) => g.setTaste({ ...g.taste, spice: e.target.value })}
+          >
+            <option value="">No preference</option>
+            {[1, 2, 3, 4, 5].map((level) => (
+              <option key={level} value={level}>
+                {level} / 5
+              </option>
+            ))}
+          </select>
+        </label>
+        <Link className="pill self-start" to="/explore">
+          Explore menu
+        </Link>
+      </section>
       <section className="card small-account">
         <Account g={g} />
       </section>

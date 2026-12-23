@@ -7,9 +7,14 @@ async function account(page: Page) {
   await page.locator("[name=password]").fill(password);
   await page.locator("[name=confirm]").fill(password);
   await page.getByText("Continue", { exact: true }).click();
+  await expect(page.locator("[name=city]")).toHaveValue("");
+  await expect(page.locator("[name=budget]")).toHaveValue("");
+  await expect(page.locator("input:checked")).toHaveCount(0);
+  await page.locator("[name=city]").selectOption("Bengaluru");
+  await page.getByText("Vegetarian", { exact: true }).click();
   await page.locator("[name=budget]").fill("3000");
   await page.getByText("Save and open Genie").click();
-  await expect(page.locator(".tile").first()).toBeVisible();
+  await expect(page.locator(".greeting")).toBeVisible();
 }
 async function send(page: Page, text: string) {
   await page.locator("#composer").fill(text);
@@ -20,7 +25,7 @@ test("fresh account, exact staged approval, push, cancel, history and logout", a
 }) => {
   await account(page);
   const basket = page.locator(".basket:visible");
-  await expect(basket.getByText("Your basket is empty")).toBeVisible();
+  await expect(basket.getByText("Your cart is empty")).toBeVisible();
   await expect(
     basket.getByRole("heading", { name: "Your preferences" }),
   ).toHaveCount(0);
@@ -57,14 +62,19 @@ test("mobile manual action, sheet, decline and stale-session isolation", async (
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await account(page);
+  await page.locator("nav").getByText("Explore").click();
   await page.locator(".tile button").first().click();
-  await expect(page.locator(".approval")).toBeVisible();
+  await expect(page).toHaveURL(/explore$/);
+  await expect(page.locator(".approval")).toHaveCount(0);
   await page.locator(".dock .mobile").click();
   await expect(page.locator("dialog[open] .basket-line")).toHaveCount(1);
   await expect(page.locator("dialog[open] .basket")).not.toContainText(
     "Your preferences",
   );
   await page.keyboard.press("Escape");
+  await page.locator(".dock .mobile").click();
+  await page.locator(".sheet .checkout").click();
+  await expect(page.locator(".approval")).toBeVisible();
   await page.getByText("No, go back").click();
   await expect(
     page.locator(".message").filter({ hasText: "Confirmation declined." }),
@@ -95,4 +105,47 @@ test("status falls back to reads after an interrupted stream without replay", as
   await page.reload();
   await expect(page.getByText("View receipt")).toBeVisible();
   expect(writes).toBe(2);
+});
+
+test("saved diet, filters, and mixed cart work without live AI", async ({
+  page,
+}) => {
+  await account(page);
+  const profile = page.getByRole("link", { name: "Profile", exact: true });
+  await profile.click();
+  await page.getByText("Veg + non-veg", { exact: true }).click();
+  await page.getByText("Peanut", { exact: true }).click();
+  await page.locator("[name=budget]").fill("700.05");
+  await page.getByText("Save changes", { exact: true }).click();
+  await expect(page.getByText(/Saved. Review/)).toBeVisible();
+  await page.reload();
+  await expect(page.locator("[name=diet][value=nonveg]")).toBeChecked();
+  await expect(page.locator("[value=peanut]")).toBeChecked();
+  await expect(page.locator("[name=budget]")).toHaveValue("700.05");
+  await page.getByLabel("Likes", { exact: true }).fill("Dosa");
+  await page.getByLabel("Dislikes", { exact: true }).fill("Rasmalai");
+  await page.locator("nav").getByText("Explore").click();
+  await expect(page.locator(".tile h3").first()).toContainText("Dosa");
+  const search = page.getByLabel("Search", { exact: true });
+  const cart = page.locator("aside .basket");
+  for (const [id, name] of [
+    ["D0002", "Chettinad Chicken"],
+    ["D0001", "Mysore Masala Dosa"],
+  ]) {
+    await search.fill(id);
+    await page
+      .getByRole("button", { name: "Add " + name, exact: true })
+      .click();
+    await expect(cart).toContainText(name);
+  }
+  await expect(cart.locator(".total")).toContainText("₹629");
+  await cart.getByText("Review order").click();
+  await expect(page.locator(".approval .orange")).toContainText("₹629");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".message").last()).toContainText(
+    "Confirmation declined.",
+  );
+  await expect(cart.locator(".total")).toContainText("₹629");
+  await page.locator(".trace summary").last().click();
+  await expect(page.locator(".trace[open]")).toContainText("preview_order");
 });
