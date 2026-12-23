@@ -3,6 +3,8 @@
 import re
 from decimal import Decimal
 
+from business_logic.recommendations import similar, sweet
+
 from .schemas import Intent
 
 NUT_QUESTION = "Should I exclude peanuts, tree nuts, or both?"
@@ -221,7 +223,19 @@ def target(items, text, last=None):
         return next((i for i in items if i["dish_id"] == last), None)
 
 
-def candidates(result, filters, query=None):
+def food_query(query):
+    """Meal labels describe a search, not literal strings in a dish name."""
+    query = re.sub(r"^(?:a|an|the) ", "", query)
+    query = re.sub(r"^(?:spicy|light|fast) +", "", query)
+    generic = {"veg", "vegetarian", "nonveg", "jain", "eggetarian", "spicy", "light",
+               "something", "food", "meal", "dinner", "lunch", "breakfast", "dessert",
+               "desserts", "dishes", "dish"}
+    if set(query.split()) <= generic:
+        return None
+    return re.sub(r" (?:food|dishes|meal)$", "", query)
+
+
+def candidates(result, filters, query=None, *, alternative_for=None, category=None, fast=False):
     """Preserve existing MCP rank. Never include blocked menu rows."""
     term = (query or "").strip().casefold()
     choices = []
@@ -249,4 +263,17 @@ def candidates(result, filters, query=None):
             choices.append(
                 dict(d, restaurant_id=restaurant["restaurant_id"], restaurant=restaurant["name"])
             )
+    if category == "dessert":
+        choices = [d for d in choices if sweet(d["name"])]
+    if category in ("meal", "light"):
+        choices = [d for d in choices if not sweet(d["name"])]
+    if category == "light":
+        # A culinary suggestion only. There are no calorie labels in v1.
+        choices = [d for d in choices if re.search(
+            r"salad|khichdi|idli|upma|sprouts|bhel", d["name"], re.I
+        )]
+    if fast:
+        choices.sort(key=lambda d: d["basket_eta_minutes"])
+    if alternative_for:
+        choices = similar(alternative_for, choices)
     return choices[:5]

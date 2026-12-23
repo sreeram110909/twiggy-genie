@@ -7,6 +7,7 @@ from persistence.models import Dish, Restaurant
 
 from .eligibility import basket_issue, limits_for, restriction, rupees
 from .eta import travel_minutes
+from .recommendations import similar
 
 
 def restaurant_fields(r):
@@ -92,13 +93,15 @@ async def discover(
 async def suggest(db, address, receipt, failure, max_quantity):
     # Offer a separate whole-basket alternative for the same number of portions.
     quantity = sum(item["quantity"] for item in receipt["items"])
-    if failure["status"] != "budget_exceeded" or quantity > max_quantity:
+    if failure["status"] != "budget_exceeded" or quantity > max_quantity or len(receipt["items"]) != 1:
         return failure
     empty = dict(receipt, issues=[], eta_minutes=0, items=[])
     matches = await offers(db, address, empty, 0, quantity, max_quantity, filters={})
-    if matches["restaurants"]:
-        first = matches["restaurants"][0]
-        failure["alternative"] = {**first, "dishes": first["dishes"][:1]}
+    groups = matches["restaurants"]
+    choices = similar(receipt["items"][0]["name"], (d for r in groups for d in r["dishes"]))
+    if choices:
+        first = next(r for r in groups if choices[0] in r["dishes"])
+        failure["alternative"] = {**first, "dishes": choices[:1]}
         failure["message"] += (
             f" Review this whole-cart alternative for {quantity} portion(s) before switching."
         )

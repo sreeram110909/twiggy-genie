@@ -19,6 +19,7 @@ from .resolver import (
     clean,
     constraints,
     deterministic,
+    food_query,
     simple,
     tighten,
 )
@@ -162,10 +163,14 @@ def resolve(state: Flow):
         if not query or len(query) > 100 or query not in t.text or "_" in query:
             t.problem = "Which dish or cuisine should I look for?"
         else:
-            # The catalogue matches names literally. Apply spice once as a numeric filter.
-            if "min_spice" in m.filters:
-                query = re.sub(r"^(?:(?:a|an|the) )?spicy(?: |$)", "", query)
-            t.query = query or None
+            t.query = food_query(query)
+    if i.intent in {"search", "add"} and not t.query:
+        # Never treat a named restaurant as an unconstrained meal request.
+        if re.search(r"\bfrom +[a-z]", t.text):
+            t.problem = "Which listed restaurant should I look for?"
+        elif re.search(r"\b(?:biryanis?|dosas?|rice|curry|rolls?|salad|noodles|pizza|burger|thali|soup|paratha)\b", t.text):
+            # A missing query must not silently broaden a concrete request.
+            t.problem = "Which dish name should I search for?"
     if i.intent == "replace" and i.preference in ("milder", "cheaper"):
         t.query = None
     if (

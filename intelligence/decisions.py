@@ -360,23 +360,34 @@ def with_cart(t, data):
             dict(
                 operation="replace",
                 replace_dish_id=key,
+                alternative_for=line["name"] if not t.query else None,
                 quantity=intent.quantity or line["quantity"],
                 query=t.query,
             ),
         )
-    if not t.query and not (m.filters or t.delta or intent.preference == "light" or t.followup):
+    category = None
+    if re.search(r"\bdesserts?\b", t.text):
+        category = "dessert"
+    elif intent.preference == "light" or re.search(r"\blight\b", t.text):
+        category = "light"
+    elif re.search(r"\b(lunch|dinner|breakfast|meal)\b", t.text):
+        category = "meal"
+    if not t.query and not (m.filters or t.delta or category or t.followup):
         ask(t, "What kind of food are you in the mood for?")
         return
     t.auto = action == "add" and bool(re.search(r"\b(order|add|get|bring|chahiye)\b", t.text))
-    return search(t, dict(operation="add", quantity=q, query=t.query))
+    return search(t, dict(operation="add", quantity=q, query=t.query, category=category,
+                          fast=intent.preference == "fast"))
 
 
 def discovered(t, data):
     p = t.proposal
-    choices = candidates(data, t.m.filters, p.get("query"))
+    choices = candidates(data, t.m.filters, p.get("query"), alternative_for=p.get("alternative_for"),
+                         category=p.get("category"), fast=p.get("fast"))
     if not choices:
         if t.cart["items"] and p["operation"] != "switch" and not t.choice and t.calls < 6:
-            return search(t, dict(operation="switch", quantity=p["quantity"], query=p.get("query")))
+            return search(t, dict(operation="switch", quantity=p["quantity"], query=p.get("query"),
+                                  category=p.get("category"), alternative_for=p.get("alternative_for")))
         clear(t)
         t.answer = (
             t.prefix
@@ -429,7 +440,9 @@ def handle(t, name, data):
             and len(t.cart["items"]) == 1
             and t.calls < 6
         ):
-            return search(t, dict(operation="switch", quantity=t.args["quantity"]))
+            original = t.cart["items"][0]["name"]
+            t.prefix += f" Looking for {t.args['quantity']} portions instead of {original}."
+            return search(t, dict(operation="switch", quantity=t.args["quantity"], alternative_for=original))
         t.answer = t.prefix
         return
     if name == "preview_order":
