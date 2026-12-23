@@ -95,7 +95,7 @@ async def warm_demo(app):
             patch.object(interfaces.chat, "frame", observe),
         ):
             for revision, message in enumerate(
-                ("order something spicy under 300", "no", "find a spicy dosa")
+                ("order something spicy that works for lunch under 300", "no", "find a spicy dosa")
             ):
                 start = perf_counter()
                 result = await client.post(
@@ -251,7 +251,7 @@ async def main():
                     new=AsyncMock(return_value=answer),
                 ),
             ):
-                for revision, message in enumerate(["order something spicy under 300", "no"]):
+                for revision, message in enumerate(["order something spicy that works for lunch under 300", "no"]):
                     async with httpx.AsyncClient(
                         transport=httpx.ASGITransport(app=app),
                         base_url=app.state.origin,

@@ -467,3 +467,11 @@ against the disposable database. This evidence is independent of live scores.
 The signed-in Groq console showed 100 daily requests for GPT-OSS 20B and up to
 15 minutes of activity reporting delay. It did not establish remaining capacity
 above the 22-request reserve. No further live attempts were made in this change.
+
+The full local suite passed 364 tests. The 40-case controlled outage rerun
+recorded 8 strict passes, 30 provider failures, 2 catalogue mismatches and
+zero constraint violations. Mean tools 1.125, mean latency 65.8 ms, p95
+131 ms, zero provider attempts. CI run 51427854882 failed its separate
+container probe because the original spicy input now bypassed inference.
+Both probe inputs now use the compound request. Call counts, fallback,
+memory and receipt assertions remain in place.
