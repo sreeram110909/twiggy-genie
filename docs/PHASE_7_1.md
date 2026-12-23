@@ -434,3 +434,36 @@ The third checks unsupported and conditional wording. Run
 `python -m pytest tests/test_chat_api.py -k dessert` against the test database.
 This is deterministic regression evidence only. Payment wording never approves
 a simulated purchase. No historical model results changed.
+
+### Catalogue-wide selection and literal browsing
+
+Codex replaced the dessert checkout shortcut with a shared request parser.
+An explicit order can delegate the choice of dish to Genie. Python extracts
+a quantity and literal food or cuisine phrase. The existing MCP search checks
+the profile, basket, stock and budget. The router checks word boundaries
+before choosing the first eligible result, so “ice” cannot select rice.
+For ordinary English plurals the search uses a common stem and verifies the
+full word on the returned dish. No dish IDs or benchmark answers are mapped
+to requests. The existing broad craving filters remain limited to supported
+attributes. Free-form interpretations still require consent and quota.
+
+    User → literal request or consented interpreter → view_cart → search_restaurants
+        → eligible choices or delegated add_to_cart → preview_order → wait for approval
+
+With inference off, a fresh literal query can show choices without writing the
+cart. An outage does not grant permission to edit a cart. Ambiguous instructions,
+unrecognized wording and unavailable items can still need clarification.
+The deterministic parser handles a bounded grammar, not every paraphrase.
+
+Local debugging found that every supplied lemon rice row lists peanut. The
+peanut-excluding test user correctly got no preview. That remains a negative
+test alongside a successful jeera rice case. Two provider tests stopped calling
+their stub when the simple spicy request became deterministic. They now use
+a compound request with the same provider assertions. A separate test covers
+the original spicy request. All 39 chat and demo tests passed on the rerun.
+Reproduce with `python -m pytest tests/test_chat_api.py tests/test_demo.py`
+against the disposable database. This evidence is independent of live scores.
+
+The signed-in Groq console showed 100 daily requests for GPT-OSS 20B and up to
+15 minutes of activity reporting delay. It did not establish remaining capacity
+above the 22-request reserve. No further live attempts were made in this change.
