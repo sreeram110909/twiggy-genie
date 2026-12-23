@@ -11,6 +11,9 @@ pytestmark = pytest.mark.anyio
 CONSENT = dict(eligible_adult_in_india=True, synthetic_only=True, accept_provider_processing=True)
 
 
+SETUP = dict(city="Bengaluru", latitude=12.975, longitude=77.558, diet="nonveg", allergens=["peanut"], budget=629.01)
+
+
 @pytest.fixture
 async def demo(app, http, monkeypatch):
     monkeypatch.setenv("GENIE_ENABLED", "1")
@@ -41,6 +44,10 @@ async def test_consent_and_expiry(demo, app, db, monkeypatch):
     ).status_code == 403
     for extra in (
         dict(synthetic_only=1),
+        dict(setup=dict(SETUP, diet="anything")),
+        dict(setup=dict(SETUP, budget=-1)),
+        dict(setup=dict(SETUP, budget=100.001)),
+        dict(setup=dict(SETUP, allergens=["unknown"])),
         dict(user_id=str(uuid4())),
         dict(accept_provider_processing="true"),
     ):
@@ -67,6 +74,35 @@ async def test_consent_and_expiry(demo, app, db, monkeypatch):
     assert (await demo.get("/api/profile")).status_code == 401
     monkeypatch.setenv("GENIE_DEMOS_PER_DAY", "1")
     assert (await demo.post(url, json=CONSENT)).status_code == 429
+
+
+@pytest.mark.parametrize("diet", ["veg", "nonveg", "eggetarian", "jain"])
+async def test_demo_menu_and_shared_budget(demo, diet):
+    form = dict(**CONSENT, setup=dict(SETUP, diet=diet))
+    assert (await demo.post("/api/auth/demo", json=form)).status_code == 204
+    profile = (await demo.get("/api/profile")).json()
+    assert profile["diet"] == diet and profile["allergens"] == ["peanut"]
+    assert str(profile["budget"]) == "629.01"
+    first = await send(demo, "add D0002")  # Chettinad Chicken
+    assert not first["usage"]
+    if diet != "nonveg":
+        assert not first["conversation"]["preview"]
+        assert not (await demo.get("/api/chat")).json()["cart"]["items"]
+        return
+    assert first["conversation"]["preview"]
+    second = await send(demo, "add D0001", 1)  # Mysore Masala Dosa, same restaurant
+    assert not second["usage"]
+    assert second["conversation"]["preview"]["cart"]["total"] == "629.00"
+    await send(demo, "add D0002", 2)
+    assert (await demo.get("/api/chat")).json()["cart"]["total"] == "629.00"
+
+
+async def test_demo_zero_budget_is_binding(demo):
+    form = dict(**CONSENT, setup=dict(SETUP, budget=0, allergens=[]))
+    assert (await demo.post("/api/auth/demo", json=form)).status_code == 204
+    assert (await demo.get("/api/profile")).json()["allergens"] == []
+    assert not (await send(demo, "add D0002"))["conversation"]["preview"]
+    assert not (await demo.get("/api/chat")).json()["cart"]["items"]
 
 
 async def test_two_fresh_guests(demo, app):

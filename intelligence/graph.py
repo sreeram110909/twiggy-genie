@@ -153,16 +153,16 @@ async def understand(state: Flow):
         await t.persist(t.thread, False)
     if not t.intent and not t.problem:
         if t.provider is None:
-            t.problem = "Live interpretation is limited to the synthetic demo. Try ‘cart’, ‘menu R007’ or ‘add D0001’."
+            t.problem = "Free-form chat is available in the synthetic demo. Choose dishes in Explore or type ‘cart’."
             return state
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
         try:
             t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)
         except Unavailable as exc:
             if str(exc) in ("user_quota", "provider_quota", "rate_limit"):
-                t.problem = "Live language limit reached. Your restrictions are retained. Try ‘cart’, ‘menu R007’ or ‘add D0001’."
+                t.problem = "Live language limit reached. You can still choose dishes in Explore and review your basket."
             else:
-                t.problem = "Language service unavailable. Your restrictions are retained. Try ‘cart’ or ‘menu R007’."
+                t.problem = "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."
     return state
 
 

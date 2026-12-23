@@ -14,7 +14,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from business_logic.identity import Identity, Principal
 
 from .limits import JsonRoute
-from .schemas import Credentials, Input, PersonalToken, Signup
+from .schemas import City, Credentials, Input, Latitude, Longitude, PersonalToken, Preferences, Signup
 
 
 class BearerAuth:
@@ -95,17 +95,24 @@ async def login(form: Credentials, request: Request, response: Response):
     set_session(response, state, raw, state.identity.session_ttl)
 
 
+class DemoSetup(Preferences):
+    city: City
+    latitude: Latitude
+    longitude: Longitude
+
+
 class Consent(Input):
     eligible_adult_in_india: StrictBool
     synthetic_only: StrictBool
     accept_provider_processing: StrictBool
+    setup: DemoSetup | None = None
 
 
 @router.post("/demo", status_code=204)
 async def demo(form: Consent, request: Request, response: Response):
     state = request.app.state
     state.limits.check("demo")
-    if not all(form.model_dump().values()):
+    if not (form.eligible_adult_in_india and form.synthetic_only and form.accept_provider_processing):
         raise HTTPException(403, "Adult eligibility and synthetic demo consent required")
     if (
         not hasattr(state, "providers")
@@ -115,7 +122,13 @@ async def demo(form: Consent, request: Request, response: Response):
         raise HTTPException(503, "Demo unavailable")
     if await state.identity.resolve(request.cookies.get(state.cookie, ""), "web"):
         raise HTTPException(409, "Sign out before starting a fresh demo")
-    raw = await state.identity.start_demo()
+    # Preserve the three-flag contract for existing non-browser clients.
+    setup = form.setup
+    raw = await state.identity.start_demo(
+        setup.stored() if setup else dict(diet="veg", allergens=["peanut"], budget_paise=50000),
+        setup.model_dump(include={"city", "latitude", "longitude"}) if setup else
+        dict(city="Bengaluru", latitude="12.975", longitude="77.558"),
+    )
     if not raw:
         raise HTTPException(429, "Demo capacity reached")
     set_session(response, state, raw, state.identity.demo_ttl)

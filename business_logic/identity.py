@@ -90,7 +90,7 @@ class Identity:
             raw, _ = await self.issue(db, row.id, "web")
             return raw
 
-    async def start_demo(self):
+    async def start_demo(self, preferences, location):
         # Fresh passwordless synthetic principal. No reusable login or personal MCP token.
         async with self.sessions.begin() as db:
             await db.execute(select(func.pg_advisory_xact_lock(51001)))
@@ -102,19 +102,15 @@ class Identity:
             )
             if grants >= setting("GENIE_DEMOS_PER_DAY", 16):
                 return None
-            user = User(
-                account_type="evaluation", diet="veg", allergens=["peanut"], budget_paise=50000
-            )
+            user = User(account_type="evaluation", **preferences)
             db.add(user)
             await db.flush()
             db.add(
                 Address(
                     user_id=user.id,
-                    city="Bengaluru",
+                    **location,
                     label="Demo",
                     address_text="Synthetic location",
-                    latitude="12.975",
-                    longitude="77.558",
                     coordinate_source="saved",
                     is_default=True,
                 )
