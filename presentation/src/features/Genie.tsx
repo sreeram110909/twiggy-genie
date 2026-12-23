@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import {
   Send,
+  Plus,
   CheckCircle2,
   Clock,
   TriangleAlert,
@@ -19,7 +20,7 @@ import { Food, Mark } from "../components/Brand";
 import { money } from "../lib/money";
 import type { Genie } from "./useGenie";
 import { IssueText } from "./Basket";
-import { label, diets } from "./Preferences";
+import { label, diets, menus } from "./Preferences";
 import { DishPicture } from "./DishPicture";
 
 export function Timer({ until, offset }: { until: string; offset: number }) {
@@ -42,7 +43,20 @@ function Trace({ trace }: { trace: Genie["live"] }) {
   if (!trace.steps.length)
     return trace.progress ? <p role="status">{trace.progress}…</p> : null;
   return (
-    <details className="trace">
+    <details
+      className="trace"
+      onToggle={(e) => {
+        const transcript = e.currentTarget.closest(".transcript");
+        if (
+          e.currentTarget.open &&
+          transcript &&
+          e.currentTarget.closest(".answer") ===
+            Array.from(transcript.querySelectorAll(".answer")).at(-1) &&
+          !transcript.querySelector(".option")
+        )
+          transcript.lastElementChild?.scrollIntoView({ block: "nearest" });
+      }}
+    >
       <summary>
         <CodeXml size={18} /> MCP tool calls{" "}
         <small>
@@ -337,17 +351,17 @@ function Decision({ g }: { g: Genie }) {
     switching = t.decision_kind === "switch";
   return (
     <div className="stack choices">
-      <h3>
-        {switching
-          ? "Replace your entire basket?"
-          : replace
-            ? "Replace " +
+      {(switching || replace) && (
+        <h3>
+          {switching
+            ? "Replace your entire basket?"
+            : "Replace " +
               (g.snapshot.cart.items.find(
                 (i) => i.dish_id === t.replace_dish_id,
               )?.name || "this item") +
-              "?"
-            : "Which option would you like?"}
-      </h3>
+              "?"}
+        </h3>
+      )}
       <div className="matches">
         {t.options.map((d, i) => (
           <section className="dish option" key={d.dish_id}>
@@ -372,7 +386,15 @@ function Decision({ g }: { g: Genie }) {
                   disabled={g.busy}
                   onClick={() => act("select", "Choose " + d.name, i + 1)}
                 >
-                  {switching ? "Switch cart" : replace ? "Replace" : "Add"}
+                  {switching ? (
+                    "Switch cart"
+                  ) : replace ? (
+                    "Replace"
+                  ) : (
+                    <>
+                      <Plus /> Add
+                    </>
+                  )}
                 </button>
               </div>
               <details>
@@ -474,12 +496,15 @@ function Greeting({ g }: { g: Genie }) {
   );
 }
 export function Chat({ g }: { g: Genie }) {
-  const { conversation: t, cart } = g.snapshot;
+  const { conversation: t, cart, effective_limits: limits } = g.snapshot;
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (t.options.length && !g.pending) {
       const bubbles = end.current?.parentElement?.querySelectorAll(".bubble");
       bubbles?.[bubbles.length - 1]?.scrollIntoView({ block: "start" });
+      end.current?.parentElement
+        ?.querySelector(".option")
+        ?.scrollIntoView({ block: "nearest" });
     } else end.current?.scrollIntoView({ block: "end" });
   }, [t.revision, g.pending, g.live.steps.length, !!t.preview]);
   if (
@@ -510,7 +535,25 @@ export function Chat({ g }: { g: Genie }) {
               Genie
             </b>
             {record?.trace.issue && <IssueText issue={record.trace.issue} />}
-            {!last && m.text.length > 155 ? (
+            {last && t.options.length > 0 && (
+              <div className="choice-summary">
+                <h2>
+                  {t.options.length}{" "}
+                  {t.options.length === 1 ? "option" : "options"} for your cart
+                </h2>
+                <small>
+                  {menus[limits.diet]} ·{" "}
+                  {limits.strict_total ? "Under" : "Up to"}{" "}
+                  {money(limits.max_total)}
+                  {limits.max_eta_minutes != null &&
+                    " · Within " + limits.max_eta_minutes + " min"}
+                  {limits.exclude_allergens.length > 0 &&
+                    " · Excluding " +
+                      limits.exclude_allergens.map(label).join(", ")}
+                </small>
+              </div>
+            )}
+            {(!last || t.options.length > 0) && m.text.length > 155 ? (
               <details>
                 <summary>Full response</summary>
                 <div className="message">{m.text}</div>
@@ -565,7 +608,6 @@ export function Chat({ g }: { g: Genie }) {
 export function Composer({ g }: { g: Genie }) {
   return (
     <>
-      {" "}
       <form
         className="composer"
         onSubmit={(e) => {
@@ -607,7 +649,9 @@ export function Composer({ g }: { g: Genie }) {
       </form>
       <p className="foot">
         {g.session.inference_status === "available"
-          ? "Try “Spicy veg under ₹300, within 30 min. No peanuts.”"
+          ? g.snapshot.conversation.messages.length
+            ? "You can also add dishes in Explore without using AI credits."
+            : "Try “Spicy veg under ₹300, within 30 min. No peanuts.”"
           : "Guided commands and manual ordering use no AI credits."}
       </p>
     </>
