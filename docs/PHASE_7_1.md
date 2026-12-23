@@ -591,3 +591,26 @@ search. This changed a diagnostic category even though the strict score
 was unchanged. Restaurant-first requests now stay on the ordinary route,
 and a trailing restaurant qualifier is never stripped from an item to
 manufacture a menu match. The regression uses an unrelated restaurant.
+
+### Multi-dish release checkpoint
+
+[Branch](https://github.com/sreeram110909/twiggy-genie/actions/runs/51440752265)
+and [main](https://github.com/sreeram110909/twiggy-genie/actions/runs/51442318414)
+passed at 1e8abce. The local and branch suites passed 387 backend tests.
+The final controlled 40-case provider outage recorded 8 strict passes,
+30 provider-dependent outcomes and 2 catalogue mismatches. There were 19
+verified passes under the separate diagnostic metric, zero recorded violations,
+1.125 mean tool calls, 65.1 ms mean latency and 135 ms p95. No live model
+request or cost was included in those metrics.
+
+The public SSE endpoint handled a fresh registered synthetic user requesting
+two masala dosas and one idli sambar under ₹1,500. One atomic addition made
+version 1. The preview returned two Masala Dosa (Large) and one Idli Sambar
+(Combo) for ₹816 after 5.253 s. Decline returned IDLE in 1.162 s. No order
+was placed. Four credits remained. This verified the local interpretation
+path on the deployed server. Chrome coverage was local and CI only.
+
+The expanded Groq schema has controlled SDK coverage but no live acceptance
+evidence yet. No new inference was dispatched. Keep the previous 14/54
+ledger and reserve 22 for judges. Resume only with confirmed capacity,
+starting at the remaining unseen probes. Keep historic reports separate.
