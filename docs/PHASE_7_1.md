@@ -475,3 +475,20 @@ zero constraint violations. Mean tools 1.125, mean latency 65.8 ms, p95
 container probe because the original spicy input now bypassed inference.
 Both probe inputs now use the compound request. Call counts, fallback,
 memory and receipt assertions remain in place.
+
+### Deployment checkpoint for f55ee05
+
+[Branch CI](https://github.com/sreeram110909/twiggy-genie/actions/runs/51428812533)
+passed on attempt two. The first attempt passed the repaired resource probe
+but timed out waiting 16 seconds for the ₹629 mixed-cart review. Three local
+Chrome repetitions passed, as did the unchanged CI retry and
+[main CI](https://github.com/sreeram110909/twiggy-genie/actions/runs/51431728398).
+The timeout remains unexplained. No assertion or timeout was relaxed.
+
+A fresh synthetic registered account used the public chat SSE endpoint
+without consent for “Could you order two masala dosas under 700, you choose”.
+Four MCP calls reached review in 4.42 seconds. The two Masala Dosa (Combo)
+portions totaled ₹686. Decline took 1.13 seconds and returned to IDLE.
+No purchase, all four credits retained. No model evidence is claimed here.
+The phase remains open at 14/54 provider attempts. Resume at unseen index 5
+only after confirming capacity beyond the judge reserve.
