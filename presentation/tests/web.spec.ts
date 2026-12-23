@@ -19,9 +19,16 @@ test("fresh account, exact staged approval, push, cancel, history and logout", a
   page,
 }) => {
   await account(page);
+  const basket = page.locator(".basket:visible");
+  await expect(basket.getByText("Your basket is empty")).toBeVisible();
+  await expect(
+    basket.getByRole("heading", { name: "Your preferences" }),
+  ).toHaveCount(0);
   await send(page, "add 6 D0001");
   const approve = page.locator(".approval .orange");
   await expect(approve).toContainText("2,058");
+  await expect(basket.getByText("Delivery", { exact: true })).toBeVisible();
+  await expect(basket.getByText("Your preferences")).toHaveCount(0);
   await page.reload();
   await approve.click();
   await expect(approve).toContainText("Confirm amount");
@@ -54,6 +61,9 @@ test("mobile manual action, sheet, decline and stale-session isolation", async (
   await expect(page.locator(".approval")).toBeVisible();
   await page.locator(".dock .mobile").click();
   await expect(page.locator("dialog[open] .basket-line")).toHaveCount(1);
+  await expect(page.locator("dialog[open] .basket")).not.toContainText(
+    "Your preferences",
+  );
   await page.keyboard.press("Escape");
   await page.getByText("No, go back").click();
   await expect(

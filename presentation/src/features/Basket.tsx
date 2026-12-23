@@ -68,8 +68,9 @@ export function Stepper({
 }
 export function Basket({ g, close }: { g: Genie; close: () => void }) {
   const { cart: c, conversation: t } = g.snapshot;
-  const limits = g.snapshot.effective_limits,
-    request = t.limits;
+  const limits = g.snapshot.effective_limits;
+  const hasRequest =
+    Object.keys(t.limits).length > 0 || t.filters.min_spice != null;
   const {
     max_total: max,
     strict_total: strict,
@@ -141,44 +142,52 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
           ))}
         </>
       )}
-      <hr />
-      <div className="row">
-        <h3>
-          {Object.keys(request).length ? "Your request" : "Your preferences"}
-        </h3>
-        <Link aria-label="Change preferences" to="/profile" onClick={close}>
-          <Pencil size={18} />
-        </Link>
-      </div>
-      <dl>
-        {!!c.items.length && (
-          <>
-            <dt>Delivery</dt>
-            <dd>{c.eta_minutes} min</dd>
-          </>
-        )}
-        <dt>Diet</dt>
-        <dd>{diets[limits.diet]}</dd>
-        <dt>Exclude</dt>
-        <dd>{excluded.map(label).join(", ") || "None selected"}</dd>
-        <dt>Budget</dt>
-        <dd>
-          {strict ? "Under " : ""}
-          {money(max)}
-        </dd>
-        {limits.max_eta_minutes != null && (
-          <>
-            <dt>Time limit</dt>
-            <dd>{limits.max_eta_minutes} min</dd>
-          </>
-        )}
-        {t.filters.min_spice != null && (
-          <>
-            <dt>Spice</dt>
-            <dd>At least {t.filters.min_spice}/5</dd>
-          </>
-        )}
-      </dl>
+      {hasRequest && (
+        <>
+          <hr />
+          <div className="row">
+            <h3>Your request</h3>
+            <Link aria-label="Change preferences" to="/profile" onClick={close}>
+              <Pencil size={18} />
+            </Link>
+          </div>
+        </>
+      )}
+      {(c.items.length > 0 || hasRequest) && (
+        <dl>
+          {c.items.length > 0 && (
+            <>
+              <dt>Delivery</dt>
+              <dd>{c.eta_minutes} min</dd>
+            </>
+          )}
+          {hasRequest && (
+            <>
+              <dt>Diet</dt>
+              <dd>{diets[limits.diet]}</dd>
+              <dt>Exclude</dt>
+              <dd>{excluded.map(label).join(", ") || "None selected"}</dd>
+              <dt>Budget</dt>
+              <dd>
+                {strict ? "Under " : ""}
+                {money(max)}
+              </dd>
+              {limits.max_eta_minutes != null && (
+                <>
+                  <dt>Time limit</dt>
+                  <dd>{limits.max_eta_minutes} min</dd>
+                </>
+              )}
+              {t.filters.min_spice != null && (
+                <>
+                  <dt>Spice</dt>
+                  <dd>At least {t.filters.min_spice}/5</dd>
+                </>
+              )}
+            </>
+          )}
+        </dl>
+      )}
       {c.items.length ? (
         <>
           <progress
