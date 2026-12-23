@@ -33,6 +33,7 @@ async def profile(request: Request, who: Principal = Depends(session)) -> Profil
             .order_by(Address.is_default.desc(), Address.id)
         )
         return ProfileResponse(
+            taste=user.taste or dict(likes="", dislikes="", spice=""),
             username="Synthetic demo" if who.guest else user.login_identifier,
             diet=user.diet,
             allergens=user.allergens,

@@ -36,6 +36,8 @@ class Turn:
     call: Callable
     persist: Callable
     read_usual: Callable | None = None
+    read_taste: Callable | None = None
+    taste: dict | None = None
     usual_dish: str | None = None
     metrics: list = field(default_factory=list)
     calls: int = 0
@@ -296,6 +298,8 @@ async def execute(state: Flow):
         emit(dict(type="cart_updated", cart=data["cart"]))
     if data.get("order_id"):
         emit(dict(type="order_changed", order=data))
+    if name == "search_restaurants" and t.read_taste and t.taste is None and not t.choice:
+        t.taste = await t.read_taste()
     t.previous = (name, data)
     return state
 

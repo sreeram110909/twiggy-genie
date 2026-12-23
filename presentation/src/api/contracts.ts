@@ -22,6 +22,7 @@ export type Address = {
 };
 export type Preferences = { diet: string; allergens: string[]; budget: string };
 export type Profile = Preferences & {
+  taste: { likes: string; dislikes: string; spice: string };
   username: string;
   profile_version: number;
   addresses: Address[];

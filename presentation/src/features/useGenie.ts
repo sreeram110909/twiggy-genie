@@ -52,8 +52,7 @@ export function useGenie(session: AccessState) {
   const client = useQueryClient(),
     navigate = useNavigate();
   const [review, setReview] = useState(true);
-  // Temporary Explore ranking only. Workspace is keyed by the authenticated session.
-  const [taste, setTaste] = useState({ likes: "", dislikes: "", spice: "" });
+  const [draftTaste, setTaste] = useState<Profile["taste"]>();
   const [live, update] = useReducer(reduce, empty),
     [pending, setPending] = useState("");
   const [history, remember] = useState<Map<number, RecordTurn>>(new Map());
@@ -187,7 +186,8 @@ export function useGenie(session: AccessState) {
     session,
     review,
     setReview,
-    taste,
+    taste: draftTaste ?? profile.data?.taste ?? { likes: "", dislikes: "", spice: "" },
+    draftTaste,
     setTaste,
     profile: profile.data!,
     snapshot: state!,

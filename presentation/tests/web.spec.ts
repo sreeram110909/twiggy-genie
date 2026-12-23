@@ -124,6 +124,13 @@ test("saved diet, filters, and mixed cart work without live AI", async ({
   await expect(page.locator("[name=budget]")).toHaveValue("700.05");
   await page.getByLabel("Likes", { exact: true }).fill("Dosa");
   await page.getByLabel("Dislikes", { exact: true }).fill("Rasmalai");
+  await page.getByLabel("Preferred spice").selectOption("3");
+  await page.getByText("Save changes", { exact: true }).click();
+  await expect(page.getByText(/Saved. Review/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Likes", { exact: true })).toHaveValue("Dosa");
+  await expect(page.getByLabel("Dislikes", { exact: true })).toHaveValue("Rasmalai");
+  await expect(page.getByLabel("Preferred spice")).toHaveValue("3");
   await page.locator("nav").getByText("Explore").click();
   await expect(page.locator(".tile h3").first()).toContainText("Dosa");
   const search = page.getByLabel("Search", { exact: true });

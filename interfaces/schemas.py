@@ -125,7 +125,14 @@ class Partial(Input):
         return self
 
 
+class Taste(Input):
+    likes: str = Field(max_length=100)
+    dislikes: str = Field(max_length=100)
+    spice: str = Field(pattern=r"^[1-5]?$")
+
+
 class ProfilePatch(Partial):
+    taste: Taste | None = None
     diet: Diet | None = None
     allergens: Allergies | None = None
     budget: Rupees | None = None
@@ -173,6 +180,7 @@ class SavedAddress(AddressInput):
 
 
 class ProfileResponse(BaseModel):
+    taste: Taste
     username: str
     diet: str
     allergens: list[str]

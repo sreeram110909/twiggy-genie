@@ -71,6 +71,7 @@ export function ProfilePage({ g }: { g: Genie }) {
     done("");
     try {
       await api(path, body(), method);
+      if (path === "/profile") g.setTaste(undefined);
       select(undefined);
       done("Saved. Review your basket with your updated preferences.");
     } catch (e) {
@@ -165,7 +166,10 @@ export function ProfilePage({ g }: { g: Genie }) {
         onSubmit={(e) => {
           e.preventDefault();
           const form = new FormData(e.currentTarget);
-          void save("/profile", () => prefData(form));
+          void save("/profile", () => ({
+            ...prefData(form),
+            ...(g.draftTaste && { taste: g.draftTaste }),
+          }));
         }}
       >
         <PreferencesFields profile={g.profile} />
@@ -176,12 +180,13 @@ export function ProfilePage({ g }: { g: Genie }) {
       <section className="card stack">
         <h2>Explore preferences</h2>
         <p>
-          Sort matching dishes in this tab until you reload. These preferences
-          never replace allergy or diet checks.
+          Use Save changes above to keep your ranking preferences for Explore
+          and Genie. Diet and allergy checks always apply.
         </p>
         <label>
           Likes
           <input
+            disabled={locked}
             maxLength={100}
             placeholder="Dishes or cuisines, separated by commas"
             value={g.taste.likes}
@@ -192,6 +197,7 @@ export function ProfilePage({ g }: { g: Genie }) {
           Dislikes
           <input
             maxLength={100}
+            disabled={locked}
             placeholder="Dish names to show last"
             value={g.taste.dislikes}
             onChange={(e) =>
@@ -202,6 +208,7 @@ export function ProfilePage({ g }: { g: Genie }) {
         <label>
           Preferred spice
           <select
+            disabled={locked}
             value={g.taste.spice}
             onChange={(e) => g.setTaste({ ...g.taste, spice: e.target.value })}
           >

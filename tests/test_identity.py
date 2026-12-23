@@ -348,3 +348,23 @@ async def test_incomplete_city_fails_closed(http, db):
     finally:
         with db.begin() as c:
             c.execute(update(Restaurant).where(Restaurant.id == "R001").values(city=old))
+
+
+async def test_private_taste_persists_and_clears(http):
+    form, _ = await register(http)
+    empty = {"likes": "", "dislikes": "", "spice": ""}
+    taste = dict(likes="Idli", dislikes="Chicken", spice="2")
+    assert (await http.get("/api/profile")).json()["taste"] == empty
+    for invalid in [dict(taste, spice="6"), dict(taste, likes="x"*101), dict(taste, extra=1)]:
+        assert (await http.patch("/api/profile", json={"taste": invalid})).status_code == 422
+    saved = await http.patch("/api/profile", json={"taste": taste})
+    assert saved.json()["profile_version"] == 2
+    await http.post(AUTH + "logout")
+    await register(http)
+    assert (await http.get("/api/profile")).json()["taste"] == empty
+    await http.post(AUTH + "logout")
+    credentials = {k: form[k] for k in ("username", "password")}
+    assert (await http.post(AUTH + "login", json=credentials)).status_code == 204
+    assert (await http.get("/api/profile")).json()["taste"] == taste
+    assert (await http.patch("/api/profile", json={"taste": empty})).status_code == 200
+    assert (await http.get("/api/profile")).json()["taste"] == empty

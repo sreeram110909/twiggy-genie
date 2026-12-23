@@ -413,6 +413,7 @@ def discovered(t, data):
         alternative_for=p.get("alternative_for"),
         category=p.get("category"),
         fast=p.get("fast"),
+        taste=t.taste,
     )
     if t.recovery:
         choices = [d for d in choices if t.query in d["name"].casefold()]

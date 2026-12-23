@@ -41,6 +41,7 @@ class User(Base):
     diet: Mapped[str]
     allergens: Mapped[list[str]] = mapped_column(ARRAY(Text))
     budget_paise: Mapped[int] = mapped_column(BigInteger)
+    taste: Mapped[dict] = mapped_column(JSONB, server_default="{}")
     profile_version: Mapped[int] = mapped_column(server_default="1")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     __table_args__ = (

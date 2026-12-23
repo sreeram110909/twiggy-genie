@@ -61,3 +61,17 @@ async def test_browse_verb_cannot_auto_add(chat):
     result = await chat.send("find something spicy under 500")
     assert chat.tools() == ["view_cart", "search_restaurants"]
     assert result["options"] and not result["preview"]
+
+
+@pytest.mark.anyio
+async def test_private_ranking_after_eligibility(chat, app):
+    from intelligence.resolver import simple
+    async def search(text, state, metrics):
+        return simple("search")
+    app.state.providers.interpret = search
+    taste = dict(likes="Chicken, Dosa", dislikes="Chaat", spice="2")
+    response = await chat.http.patch("/api/profile", json={"taste": taste})
+    assert response.status_code == 200
+    result = await chat.send("show me lunch")
+    assert "Dosa" in result["options"][0]["name"]
+    assert all(d["veg_type"] == "veg" and "peanut" not in d["allergens"] for d in result["options"])

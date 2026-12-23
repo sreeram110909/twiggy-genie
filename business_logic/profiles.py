@@ -7,6 +7,11 @@ from sqlalchemy import select, update
 from persistence.models import Address, User
 
 
+async def ranking_hints(sessions, owner):
+    async with sessions() as db:
+        return await db.scalar(select(User.taste).where(User.id == owner))
+
+
 async def change_preferences(db, owner: UUID, values: dict) -> User:
     user = await db.get(User, owner, with_for_update=True)
     if any(getattr(user, key) != value for key, value in values.items()):
