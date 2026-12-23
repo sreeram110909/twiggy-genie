@@ -8,7 +8,6 @@
   padding: 0 1vw;
   min-height: clamp(76px, 10vh, 100px);
 }
-.workspace header nav,
 .actions,
 .stepper,
 .prompts,
@@ -21,11 +20,50 @@
   flex-wrap: wrap;
 }
 .workspace nav {
-  padding: 6px;
+  --inset: 5px;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: clamp(440px, 39vw, 590px);
+  padding: var(--inset);
   border-radius: 50px;
-  background: #ffffffc9;
-  box-shadow: var(--shadow);
-  gap: 2px;
+  background: #b9d3f14a;
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px #ffffffad,
+    inset 0 2px 5px #344f7814,
+    0 6px 18px #25375c0c;
+}
+/* One glass lens follows the active route, including browser history. */
+.workspace nav::before {
+  content: "";
+  position: absolute;
+  inset: var(--inset) auto var(--inset) var(--inset);
+  width: calc((100% - 2 * var(--inset)) / 4);
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(165deg, #ffffffef, #ffffff91 58%, #eef8ffca);
+  box-shadow:
+    inset 0 1px 1px white,
+    inset 0 -1px 2px #ffffffd9,
+    inset 0 0 0 1px #ffffffbd,
+    0 2px 4px #233e6a1a,
+    0 5px 12px #28447017;
+  transform: translateX(var(--slide, 0%));
+}
+.workspace nav:has(a.active:nth-child(2)) {
+  --slide: 100%;
+}
+.workspace nav:has(a.active:nth-child(3)) {
+  --slide: 200%;
+}
+.workspace nav:has(a.active:nth-child(4)) {
+  --slide: 300%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workspace nav::before {
+    transition: transform 360ms cubic-bezier(0.22, 1.12, 0.36, 1);
+  }
 }
 .workspace nav a,
 .avatar,
@@ -36,7 +74,10 @@
   gap: 9px;
 }
 .workspace nav a {
-  padding: 10px clamp(12px, 1.8vw, 28px);
+  position: relative;
+  justify-content: center;
+  padding: 10px 4px;
+  color: #344361;
   font-size: 16px;
   border-radius: 40px;
   font-weight: 550;
@@ -46,12 +87,26 @@
   height: 20px;
   stroke-width: 1.7;
 }
-.workspace nav .active,
+.workspace nav a:hover,
+.workspace nav a.active {
+  color: var(--navy);
+}
+.workspace nav a.active {
+  font-weight: 750;
+}
+.workspace nav a.active svg {
+  color: var(--accent);
+  stroke-width: 2;
+}
+@media (forced-colors: active) {
+  .workspace nav a.active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
 .avatar {
   background: var(--navy);
   color: white;
-}
-.avatar {
   border-radius: 50%;
   width: 42px;
   height: 42px;
@@ -458,13 +513,12 @@ summary svg {
   .workspace nav {
     order: 3;
     width: 100%;
-    justify-content: space-between;
-    padding: 4px;
+    --inset: 4px;
   }
   .workspace nav a {
     font-size: 14px;
     gap: 4px;
-    padding: 9px 10px;
+    padding: 9px 2px;
   }
   .workspace nav svg {
     width: 16px;
@@ -577,7 +631,7 @@ summary svg {
     display: none;
   }
   .workspace nav a {
-    padding: 10px 8px;
+    padding: 10px 2px;
   }
   .workspace h2 {
     font-size: 20px;
