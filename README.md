@@ -10,7 +10,7 @@ REST API](#commerce-api) share one FastAPI service and private PostgreSQL.
 Purchases are simulated. [Genie chat](#genie-chat) uses those same tools.
 **[Open Twiggy Genie](https://p01--twiggy-genie--p6hrmf4qrp8z.code.run/)** in a private window.
 Choose **Try Genie** only if the consent conditions apply to you. Otherwise use
-a registered test account with sample details for guided ordering. No personal
+a registered test account with sample details. Simple requests like “I need something sweet” work immediately. Eligible adults can opt into AI chat below the composer. No personal
 model key is required. See the [official sample results](#evaluation) and [Phase 7 walkthrough](docs/PHASE_7.md).
 
 The supplied Twiggy desktop kit and mobile video guide the interface. Use the
@@ -367,9 +367,15 @@ when finished. Never share the cookie. An active login must sign out first.
 
 Chat defaults off locally. Set `GENIE_ENABLED=1` and supply a private Groq key
 only for approved synthetic use. `GENIE_TRY_ENABLED=0` disables guest access to
-models. The optional `GENIE_DEMO_USERNAME` is for one private synthetic login.
-Ordinary users retain deterministic chat. Gemini stays off after the [matched reliability check](docs/PHASE_5_1.md#december-23-follow-up). See [.env.example](.env.example) for limits. Live interpretation
-allows up to two turns per minute and four per synthetic owner per rolling day,
+models. Registered users can enable AI for sample messages with the unchecked
+consent box below the composer. Reloading, changing session or unchecking it
+ends this opt-in for future messages. Only send `ai_consent: true` with an
+explicitly authorized message. The old username override was removed.
+`GENIE_REGISTERED_ENABLED=0` disables registered inference. The default
+`GENIE_JUDGE_RESERVE=22` leaves the final 22 slots of the rolling Groq
+application cap for demos. Other clients using the same provider account
+need separate quota monitoring. Gemini stays off after the [matched reliability check](docs/PHASE_5_1.md#december-23-follow-up). See [.env.example](.env.example) for limits. Live interpretation
+allows up to two turns per minute and four per owner per rolling day,
 subject to shared capacity. Exact commands such as `cart`, `menu R007`,
 `add D2114` and `no` use no provider quota. Independent MCP evaluation
 uses only the bearer route. See the [Phase 5 walkthrough](docs/PHASE_5.md).
@@ -510,3 +516,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 23 Dec 2026 | Codex | Built the private v1 scorer and targeted checks, preserved the failed baseline and separate supplement, corrected meal ranking, added delivery-based recall and Hinglish edits. Verified CI, the public tools, isolated browser journeys and SSE. [Results and open Groq failures](docs/PHASE_7.md). |
 | 23 Dec 2026 | Codex | Integrated the supplied Twiggy design kit, explicit signup and demo choices, session-only Explore ranking, live cart and approval dialog. Tested PostgreSQL, mobile decline, saved preferences, mixed carts, high-value approval, cancellation and SSE recovery. |
 | 23 Dec 2026 | Codex | Investigated HTTP 400 responses with eight paired Groq calls and five unseen live probes, verified the production catalogue read-only, added conservative recovery, profile ranking persistence and independent refusal checks. Tests caught false allergy clarifications. Controlled results remain separate from live scores. See [Phase 7.1](docs/PHASE_7_1.md). |
+| 24 Dec 2026 | Codex | Added explicit consent for registered chat and a judge reserve. Reproduced a blocked sweet request, tested switching from spicy to sweet, preserved checkout approvals and verified registered ordering. See [the follow-up](docs/PHASE_7_1.md#registered-chat-follow-up). |

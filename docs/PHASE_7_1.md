@@ -309,3 +309,81 @@ at a time. A saved restriction stays binding.
 live run scored 24/40. The outage experiment is a separate stress test.
 The unseen requests show why transport acceptance, relevance and verified
 task completion must be reported separately.
+
+## Registered chat follow-up
+
+On 24 December a registered user reported that “i need something sweet”
+only invited them to try a demo. There were two causes. The web handler
+only attached a model to demo grants and one designated login. The language
+router did not recognize a simple sweet craving locally. The previous spicy
+request also left a 4/5 minimum that excluded the available Bengaluru sweets.
+
+```text
+Signed-in message → exact command or simple craving → authenticated MCP
+                  → if complex, check consent → metered model → same MCP
+Selection → preview → explicit approval(s) → server receipt
+```
+
+- The existing web session identifies the owner. The username exception
+  is gone. A registered user checks Enable AI chat under the composer to
+  allow processing of sample messages. The UI keeps this choice in the
+  mounted workspace, clears it on reload or sign-out, and sends a strict
+  boolean `ai_consent` with each opted-in message. No setting is saved with
+  the profile. Clearing the box affects future requests. Demo grants retain
+  their existing onboarding consent. The control is a self-declaration.
+- `interfaces/chat.py` and `auth.py` share the account gate. The session's
+  allowance describes available capacity, not consent. The same LangGraph,
+  MCP transport and purchase checks serve both account types.
+  `GENIE_REGISTERED_ENABLED=0` turns off registered inference separately.
+- `business_logic/inference.py` keeps the per-owner limits at two per
+  minute and four per rolling day by default. With a 70-request application
+  cap and a minimum 22-request reserve, registered dispatches stop at 48
+  shared attempts. Demo requests still face the overall cap. The provider
+  hook also pauses registered Groq calls for up to 24 hours after observing
+  a low remaining count. A newer above-reserve reading clears that pause.
+  The PostgreSQL count survives restart. The header observation does not.
+  A missing header or outside usage cannot be accounted for in advance.
+  Keep external evaluations separate and recheck free capacity first.
+- `intelligence/resolver.py` recognizes complete requests such as “show
+  desserts”, “mujhe kuch meetha chahiye” and “something light under 450”.
+  `decisions.py` selects eligible results through the existing food categories.
+  A new sweet search explicitly reports when it replaces a prior minimum
+  spice filter. Diet, allergies, budgets, delivery limits and profile taste
+  are untouched. A search does not approve or add food.
+- The composer, profile and quota notices explain the alternatives. No new
+  database migration, dependency, service or tool was required.
+
+### Verification on 5e536a4
+
+Run the reproduction commands above with no real keys. Three safety tests
+initially missed their simulated timeout, crash and logout because the raw
+events omitted consent. I added opt-in to those test requests and kept the
+original assertions. A separate overlapping test run hit a PostgreSQL
+deadlock on the disposable catalogue. Running the suites serially passed.
+Use one suite at a time per database.
+
+- 351 Python tests passed in 100.99 seconds, seven frontend tests passed,
+  the production build completed, and five local Chrome journeys passed
+  in 56.7 seconds. The new browser test registered, checked consent reset
+  with an offline key, searched for sweets, selected, explicitly approved
+  and saw tracking. The mocked HTTP provider test verified metering, denial
+  at the limit and a subsequent successful local search.
+- The local authenticated SSE check rejected a complex request without
+  permission, searched spicy food under ₹450, then returned desserts.
+  Selecting Rasmalai (Large) produced a ₹124 preview. Approval produced one
+  receipt. Replaying the same event returned 409. Four credits remained.
+- [Controlled outage](../evaluation/results/phase_7_1/outage_registered.json)
+  covered all 40 cases with zero network dispatches and zero detected
+  constraint violations. Strict passes rose from 6 to 8. Cases 13 and 27
+  reached verified orders. Cases 20 and 34 exposed catalogue gaps. There
+  were 30 provider failures and two catalogue mismatches. The separate
+  recovery audit counted 19 passes including refusals. Mean calls were
+  1.125 and mean latency was 109.4 ms, with P95 at 360 ms. These are local
+  measurements. [All 15 targets](../evaluation/results/phase_7_1/target_registered.json)
+  passed across 46 tests. The last complete live score remains 24/40.
+
+**Walkthrough prompt. Why let people order without AI?** A simple request
+already supplies enough information to search. The model helps interpret
+complex language. Users can keep shopping if they decline processing or
+the free quota runs out. Both routes require the same verified receipt
+and explicit decision.

@@ -488,7 +488,7 @@ Never hold locks while waiting for the model or a human. On an uncertain network
 - [The client](intelligence/mcp_client.py) uses the official Python SDK with HTTPX ASGI transport through the same authenticated `/mcp` route. It verifies the eight tools for every session. The private credential expires within 60 seconds and is deleted on exit. The independent public HTTPS endpoint remains available.
 - [Python routing](intelligence/decisions.py) allows at most six tool calls per turn. A lost purchase result requires a deliberate same-confirmation retry. The server can return an existing order. An uncertain edit is checked by reading the basket. See [tests and trade-offs](docs/PHASE_5.md).
 - Phase 5.1 uses Groq `openai/gpt-oss-20b` first. Gemini `gemini-3.6-flash` remains disabled. All eight matched requests failed after the daily reset. The controlled fallback also failed. See [measurements and limitations](docs/PHASE_5_1.md).
-- `POST /api/auth/demo` requires explicit eligible adult, India, synthetic data and provider processing declarations. Each consent creates a fresh passwordless synthetic owner and an expiring web grant in one transaction. A public evaluator receives only an MCP credential. Neither identity inherits another user's state. The optional private synthetic login is separate from Try Genie.
+- `POST /api/auth/demo` requires explicit eligible adult, India, synthetic data and provider processing declarations. Each consent creates a fresh passwordless synthetic owner and an expiring web grant in one transaction. A public evaluator receives only an MCP credential. Neither identity inherits another user's state. Registered owners use separate, message-level consent.
 - Natural language passes through a vocabulary mask. That filter cannot guarantee anonymity. Never supply real data. Exact commands and approvals stay local. A request hook reserves each model attempt under a short PostgreSQL lock. A fallback consumes provider capacity while a distinct event counts once against its owner. Timeouts and interrupted attempts still count. Quota failures leave deterministic operations and MCP available.
 - The repository-only [trusted runner](evaluation/genie.py) provisions a fresh evaluator against disposable PostgreSQL, then calls the same claimed turn, LangGraph and authenticated MCP. Live inference requires explicit opt-in from the local runner. There is no public bearer-to-chat exchange.
 
@@ -705,6 +705,20 @@ See the [measured outcomes](README.md#evaluation) and [reproduction guide](docs/
 The graph distinguishes broad meal words from dish names and ranks eligible options before shortening the list. A one-line budget fallback first prefers the original dish, then related variants, then the same sweet or savoury category. A different dish remains a proposal. The existing orders module derives the usual dish from current-owner deliveries, one vote per order. Recency breaks ties. The user never needs another store, credential or MCP tool for recall. These ranking heuristics grant no exceptions to the commerce rules.
 
 ### Phase 7.1 reliability boundary
+
+Web requests use one graph. A guest needs a current demo grant and a
+registered owner must opt in to inference for each message. The browser
+keeps the checkbox in the current workspace only. This opt-in carries
+no purchase authority. Exact craving searches use the same authenticated
+catalogue and eligible-dish ranking even without inference. Switching from
+spicy to sweet replaces the earlier minimum-spice search filter and leaves
+the profile and binding purchase limits intact.
+
+The existing database reservation lock enforces the shared rolling request
+budget. Registered requests stop before the reserved demo capacity.
+The single worker also pauses registered Groq calls on a low provider
+remaining-request header. That additional observation is process-local.
+Independent evaluator tokens still grant MCP access only.
 
 The same graph uses validated intent objects. Explicit mixed-diet requests
 are staged through clarification. A rejected interpretation can recover a
