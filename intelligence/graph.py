@@ -11,6 +11,7 @@ from langgraph.graph import END, START, StateGraph
 
 from . import decisions as router
 from .mcp_client import WRITES
+from .prompts import context
 from .providers import Unavailable
 from .resolver import (
     ALLERGY_QUESTION,
@@ -62,6 +63,7 @@ class Turn:
     choice: dict | None = None
     recovery: bool = False
     auto: bool = False
+    skip_offers: set[str] = field(default_factory=set)
     delegated: bool = False
     requested_foods: tuple[str, ...] = ()
     additions: tuple[FoodLine, ...] = ()
@@ -199,7 +201,7 @@ async def understand(state: Flow):
             return state
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
         try:
-            t.intent = await t.provider.interpret(t.text, t.thread.state, t.metrics)
+            t.intent = await t.provider.interpret(t.text, context(t.thread), t.metrics)
             if isinstance(t.intent.query, list):
                 foods = verified_foods(t.text, t.intent.query)
                 if not foods or t.intent.intent not in {"search", "add"} or t.intent.quantity is not None:
@@ -258,6 +260,24 @@ def resolve(state: Flow):
     m.language = i.language
     if re.search(r"\b(?:ke andar|chahiye|kar do|nahi|kam spicy)\b", t.text):
         m.language = "hi"
+    # Context can only initiate fresh reads. A selection still needs a user event.
+    if i.intent == "search" and not i.query and i.reference:
+        if i.reference in {"previous", "alternatives"}:
+            if not m.last_search:
+                t.problem = "Which dish or cuisine should I look for?"
+                return state
+            if i.reference == "alternatives":
+                t.skip_offers = {d["dish_id"] for d in m.options}
+            t.query = m.last_search.query
+            t.intent = i = i.model_copy(update={"quantity": i.quantity if i.quantity is not None else m.last_search.quantity})
+            t.followup = True
+        elif i.reference in {"first", "second", "third"}:
+            index = ("first", "second", "third").index(i.reference)
+            if index >= len(m.options):
+                t.problem = "Those options are no longer available. Which dish would you like?"
+                return state
+            t.query = m.options[index]["dish_id"]
+            t.intent = i = i.model_copy(update={"quantity": i.quantity if i.quantity is not None else (m.proposal or {}).get("quantity", 1)})
     if match := re.search(DISH, t.text):
         t.query = match[0].upper()
     elif i.query:

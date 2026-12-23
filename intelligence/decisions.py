@@ -6,6 +6,8 @@ from uuid import UUID, uuid4
 
 from business_logic.recommendations import sweet
 
+from .prompts import sanitized
+from .schemas import SearchContext
 from .resolver import BUDGET_QUESTION, candidates, clean, target, tighten
 from .responses import describe, reason, receipt
 
@@ -77,7 +79,7 @@ def ask(t, message, question="preference"):
     t.answer = message
 
 
-def offer(t, options, proposal, prefix=""):
+def offer(t, options, proposal, prefix="", *, alternatives=False):
     clear(t)
     t.thread.state = "AWAITING_SELECTION"
     t.m.decision = uuid4()
@@ -94,6 +96,8 @@ def offer(t, options, proposal, prefix=""):
     }.get(action, "Add this dish?")
     if len(options) > 1:
         question = "Which option would you like?"
+    if alternatives:
+        question = "Select an alternative to review it. Nothing was added."
     t.answer = "\n".join(s for s in (prefix, listing, question) if s)
 
 
@@ -290,6 +294,7 @@ def with_cart(t, data):
         )
         return
     if t.command == "manual":
+        m.last_search = None
         if t.cart["version"] != t.event.basket_edit.expected_version:
             clear(t)
             t.answer = reason({"status": "stale_cart"})
@@ -340,6 +345,11 @@ def with_cart(t, data):
             + (" exclusive." if t.delta["strict_total"] else " inclusive."),
         )
         return
+    if action == "limits" and m.last_search and not items and not t.revise:
+        prior = m.last_search
+        t.query = prior.query
+        return search(t, dict(operation="add", quantity=prior.quantity,
+                              query=prior.query, category=prior.category))
     if action == "limits" and previous == "budget" and not items:
         bound = "under" if m.limits.get("strict_total") else "within"
         t.answer = f"I’ll keep the basket {bound} ₹{m.limits['max_total']}. What would you like to eat?"
@@ -393,7 +403,7 @@ def with_cart(t, data):
                 query=t.query,
             ),
         )
-    category = None
+    category = m.last_search.category if m.last_search and intent.reference in {"previous", "alternatives"} else None
     if re.search(r"\b(?:desserts?|sweets?|meetha)\b", t.text):
         category = "dessert"
         # A fresh sweet craving replaces a previous spicy browse, never a purchase limit.
@@ -447,7 +457,7 @@ def combined_menu(t, data, choices):
             else:
                 matches = [d for d in menu if pattern.search(d["name"])]
             if matches:
-                found.setdefault(index, matches[0]["name"])
+                found.setdefault(index, matches[0])
                 selected.append(min(matches, key=lambda d: Decimal(d["unit_price"])))
         if len(selected) != len(t.requested_foods):
             continue
@@ -467,23 +477,58 @@ def combined_menu(t, data, choices):
         args["additional_dish_ids"] = [d["dish_id"] for d in others]
         args["additional_quantities"] = [line.quantity for line in t.additions[1:]]
         return name, args
-    if "spicy" in terms and {"sweet", "dessert"}.intersection(terms) and len(terms) == 2:
-        limits = data.get("limits") or t.m.limits
-        total, eta = limits.get("max_total"), limits.get("max_eta_minutes")
-        price = ("under" if limits.get("strict_total") else "within") + f" ₹{total}" if total else ""
-        time = f"within {eta} minutes" if eta is not None else ""
-        detail = " and ".join(v for v in (price, time) if v)
-        t.answer = ("I couldn’t find one restaurant offering both a spicy dish and a dessert "
-                    + (detail or "under your limits") + ". Nothing was added.")
+    detail = "the full combination"
+    descriptions = {"spicy": "a spicy dish", "sweet": "a dessert", "dessert": "a dessert"}
+    if len(terms) == 2 and all(term in descriptions for term in terms):
+        detail = "both " + " and ".join(descriptions[term] for term in terms)
+    limits = data.get("limits") or t.m.limits
+    total, eta = limits.get("max_total"), limits.get("max_eta_minutes")
+    price = ("under" if limits.get("strict_total") else "within") + f" ₹{total}" if total else ""
+    time = f"within {eta} minutes" if eta is not None else ""
+    bounds = " and ".join(v for v in (price, time) if v)
+    explanation = (t.prefix + f" I couldn’t find one restaurant offering {detail} "
+                   + (bounds or "under your limits") + ".").strip()
+    # MCP priced these as single additions. Never present them as a combined quote.
+    unique = {d["dish_id"]: d for d in found.values()}
+    if unique:
+        offer(t, list(unique.values())[:3], dict(operation="add", quantity=1),
+              explanation + " These are separate one-portion alternatives, not a bundle.",
+              alternatives=True)
+    else:
+        t.answer = explanation + " Nothing was added. Try a different dish in Explore."
+
+
+def related_options(t, data, choices):
+    """Offer only the same food family at the requested quantity. Never substitute automatically."""
+    clear(t)
+    if data["status"] != "ok" or data.get("version") != t.m.version:
+        t.answer = reason(data if data["status"] != "ok" else {"status": "stale_cart"}) + " Nothing was added."
         return
-    available = "Individual matches: " + ", ".join(dict.fromkeys(found.values())) + ". " if found else ""
-    t.answer = (t.prefix + " " + available + "I couldn’t verify the full combination at one restaurant under your limits. "
-                "Menus list spice levels, but not every flavour or serving temperature. "
-                "Nothing was added. You can build the basket in Explore.").strip()
+    family = t.proposal["family"]
+    target = re.compile(rf"\b{re.escape(family)}s?\b")
+    dessert = sweet(t.query) or t.proposal.get("category") == "dessert"
+    options = {}
+    for dish in choices:
+        base = dish["name"].partition(" (")[0].casefold()
+        if sweet(base) == dessert and target.search(base):
+            options.setdefault(base, dish)
+    if not options:
+        t.answer = "No close match meets your limits. Nothing was added."
+        return
+    offer(t, list(options.values())[:3], dict(operation="add", quantity=t.proposal["quantity"]),
+          "The exact dish isn’t available under your limits. These related dishes fit the same quantity and limits.",
+          alternatives=True)
 
 
 def discovered(t, data):
     p = t.proposal
+    if not t.choice and p["operation"] == "add" and not t.usual_dish and not p.get("family"):
+        term = p.get("query")
+        # A user-supplied phrase must pass the same privacy filter before retention.
+        t.m.last_search = None
+        if not t.requested_foods and (term or p.get("category") or t.m.filters):
+            if not term or (sanitized(term) == term and not any(c.isdigit() for c in term)):
+                t.m.last_search = SearchContext(query=term, category=p.get("category"), quantity=p["quantity"])
     choices = candidates(
         data,
         t.m.filters,
@@ -492,10 +537,27 @@ def discovered(t, data):
         category=p.get("category"),
         fast=p.get("fast"),
         taste=t.taste,
-        limit=None if t.requested_foods else 5,
+        limit=None if t.requested_foods or p.get("family") or t.skip_offers else 5,
     )
+    if t.skip_offers:
+        choices = [d for d in choices if d["dish_id"] not in t.skip_offers]
     if t.requested_foods:
         return combined_menu(t, data, choices)
+    if p.get("family"):
+        return related_options(t, data, choices)
+    if (not choices and data["status"] in {"no_match", "ok"} and p["operation"] == "add"
+            and not t.choice and not t.usual_dish and not t.cart["items"] and t.calls < 5
+            and t.query and not re.search(r"\bfrom\b", t.text)):
+        # A model hint is only a search term. It cannot supply an ID, price or write.
+        words = t.query.split()
+        family = words[-1].removesuffix("s") if len(words) > 1 else ""
+        hint = t.intent.reference or ""
+        if hint.startswith("related:") and t.intent.intent in {"search", "add"}:
+            suggested = hint.partition(":")[2].strip().casefold()
+            if re.fullmatch(r"[a-z]+(?: [a-z]+){0,3}", suggested) and suggested == sanitized(suggested):
+                family = suggested
+        if 3 <= len(family) <= 60 and family != t.query and all(w.isalpha() for w in family.split()):
+            return search(t, dict(p, query=family, family=family))
     if t.recovery or (t.delegated and t.query):
         cuisines = {r["restaurant_id"]: r["cuisine"].casefold() for r in data.get("restaurants", [])}
         stem = t.args["query"]
@@ -560,6 +622,7 @@ def handle(t, name, data):
             t.answer = "There are no available dishes to show."
         return
     if name == "add_to_cart":
+        t.m.last_search = None
         clear(t)
         if status == "ok":
             m.version = data["cart"]["version"]

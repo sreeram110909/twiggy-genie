@@ -55,7 +55,14 @@ class Operation(Strict):
     arguments: dict
 
 
+class SearchContext(Strict):
+    query: str | None
+    category: str | None
+    quantity: int = Field(ge=1, le=99)
+
+
 class Memory(Strict):
+    last_search: SearchContext | None = None
     limits: dict = Field(default_factory=dict)
     filters: dict = Field(default_factory=dict)
     options: list[dict] = Field(default_factory=list, max_length=5)
