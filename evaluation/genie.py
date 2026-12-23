@@ -34,4 +34,5 @@ async def scenario(app, profile, *, live=False):
         )
         return [json.loads(frame.split("data: ", 1)[1]) async for frame in frames]
 
+    turn.owner = who.user_id
     return turn
