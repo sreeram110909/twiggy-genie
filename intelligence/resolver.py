@@ -7,6 +7,7 @@ from business_logic.recommendations import similar, sweet
 
 from .schemas import FoodLine, Intent
 
+BUDGET_QUESTION = "What maximum basket total in rupees should I use?"
 NUT_QUESTION = "Should I exclude peanuts, tree nuts, or both?"
 ALLERGY_QUESTION = (
     "Which ingredient should I exclude? I can check only the supplied allergen labels."
@@ -65,7 +66,7 @@ def craving(text):
     return re.fullmatch(
         r"(?:(?:please )?(?:i need|i want|i'd like|show(?: me)?|find(?: me)?|recommend|mujhe) )?"
         r"(?:something sweet|sweets?|desserts?|a dessert|kuch meetha|something light|something spicy)"
-        rf"(?: please| dikhao| chahiye)?(?: (?:under|below|up to|at most) {AMOUNT})?", text
+        rf"(?: please| dikhao| chahiye)?(?: (?:under|below|within|up to|at most) {AMOUNT})?", text
     )
 
 
@@ -117,12 +118,17 @@ def verified_foods(text, lines):
 def strip_bound_exclusion(text):
     known = "|".join(ALLERGIES.values())
     # Strip only a complete recognized exclusion. Its binding limit is already saved.
-    return re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|up to|at most) |$)", "", text)
+    return re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|within|up to|at most) |$)", "", text)
 
 
 def combined_order(text):
     """Keep conjunctions intact until every requested item has been checked."""
+    # Only discard a conversational lead-in when it contains no food or restrictions.
+    text = re.sub(r"^(?:(?:i(?: am|[’']m) (?:hungry|starving)|don[’']?t ask(?: me)? anything)[,.! ]+)+", "", text)
     body, _ = order_body(text)
+    header = re.match(rf"({NUMBER}) (?:different )?(?:dishes|items)(?: from (?:the )?same restaurant)?[:, ]+", body)
+    if header:
+        body = body[header.end():]
     if not body:
         match = re.match(r"^(?:i would like|i'd like|i want|please get|mujhe|can i get|show me|find me) (.+)$", text)
         body = match[1] if match else ""
@@ -142,14 +148,16 @@ def combined_order(text):
             continue
         part = re.sub(r"^(?:also |that |one |a |an |something )+", "", part)
         part = re.sub(
-            rf"\b(?:under|below|up to|at most) *{AMOUNT}(?: (?:minutes?|mins?))?(?= |$)", "", part
+            rf"\b(?:under|below|within|up to|at most) *{AMOUNT}(?: (?:minutes?|mins?))?(?= |$)", "", part
         ).strip()
+        part = re.sub(r"(?:^| )(?:delivered |arriving )?(?:in|within) [0-9]+ (?:mins?|minutes?)$", "", part).strip()
         part = strip_bound_exclusion(part)
         part = re.sub(r" (?:please|chahiye|kar do)$", "", part)
-        part = re.sub(r" (?:in|within) [0-9]+ (?:mins?|minutes?)$", "", part)
         if part and not re.fullmatch(r"(?:it )?(?:(?:must|should) )?(?:come|arrive|be delivered)|also", part):
             terms.append(part)
-    if len(terms) == 2 and terms[-1] in {"spicy", "mild", "light"}:
+    if header and len(terms) != number(header[1]):
+        return ()
+    if not header and len(terms) == 2 and terms[-1] in {"spicy", "mild", "light"}:
         return ()
     return tuple(terms) if len(terms) >= 2 else ()
 
@@ -174,7 +182,7 @@ def checkout_request(text):
 def deterministic(text):
     """Only exact user commands can authorize a destructive operation."""
     text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
-    if re.fullmatch(r"(?:under|below|up to|at most|budget|limit)\s*" + AMOUNT, text):
+    if re.fullmatch(r"(?:under|below|within|up to|at most|budget|limit)\s*" + AMOUNT, text):
         return simple("limits")
     if craving(text):
         return simple("search")
@@ -236,7 +244,7 @@ def recovery_search(text):
     m = re.fullmatch(
         rf"(?:(?:can|could|would) (?:you|i) )?(?:(?:please )?(?:i want|i need|i'd like|show(?: me)?|find(?: me)?|get(?: me)?|bring me|order|add|mujhe|see) )?"
         rf"(?:({NUMBER}) (?:portions? of )?)?([a-z]+(?: [a-z]+){{0,3}}?)"
-        rf"(?: please| dikhao| chahiye)?(?: (?:under|below|up to|at most) {AMOUNT})?", text
+        rf"(?: please| dikhao| chahiye)?(?: (?:under|below|within|up to|at most) {AMOUNT})?", text
     )
     if not m or re.search(
         r"\b(no|not|nahi|avoid|without|bina|except|more|and|aur|or|only|from|for|instead|"
@@ -315,10 +323,12 @@ def constraints(text):
     money_text = re.sub(minutes, "", text)
     money_text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", money_text)
     m = re.search(
-        r"\b(under|below|less than|up to|upto|at most|max(?:imum)?|budget(?: to| of| is)?|limit(?: to)?)\s*"
+        r"\b(under|below|less than|within|up to|upto|at most|max(?:imum)?|budget(?: to| of| is)?|limit(?: to)?)\s*"
         + AMOUNT,
         money_text,
     )
+    if not m:
+        m = re.search(r"()(?:₹|rs\.?|inr)\s*(\d+(?:\.\d+)?)", money_text)
     if not m:
         m = re.search(r"()" + AMOUNT + r"\s*(?:ke andar|tak|rupees)\b", money_text)
     if m:
@@ -335,7 +345,7 @@ def constraints(text):
                 strict_total=m[1] in {"under", "below", "less than"} or "ke andar" in text,
             )
     elif re.search(r"₹|\bbudget\b|\bunder\b", money_text):
-        problem = "What maximum basket total in rupees should I use?"
+        problem = BUDGET_QUESTION
     return requested, problem
 
 

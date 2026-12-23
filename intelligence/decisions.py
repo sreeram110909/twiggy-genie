@@ -4,7 +4,9 @@ import re
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from .resolver import candidates, clean, target, tighten
+from business_logic.recommendations import sweet
+
+from .resolver import BUDGET_QUESTION, candidates, clean, target, tighten
 from .responses import describe, reason, receipt
 
 YES = {"yes", "yes please", "confirm", "place this order", "confirm this amount", "haan", "haan ji"}
@@ -191,7 +193,7 @@ def after_refusal(t):
         return manual_edit(t)
     if t.problem:
         clear(t)
-        ask(t, t.problem, "restriction")
+        ask(t, t.problem, "budget" if t.problem == BUDGET_QUESTION else "restriction")
         return
     if not t.intent or t.intent.intent == "unsupported":
         clear(t)
@@ -338,6 +340,10 @@ def with_cart(t, data):
             + (" exclusive." if t.delta["strict_total"] else " inclusive."),
         )
         return
+    if action == "limits" and previous == "budget" and not items:
+        bound = "under" if m.limits.get("strict_total") else "within"
+        t.answer = f"I’ll keep the basket {bound} ₹{m.limits['max_total']}. What would you like to eat?"
+        return
     if action in {"preview", "limits", "cart"}:
         return preview(t)
     if action == "menu":
@@ -434,7 +440,12 @@ def combined_menu(t, data, choices):
     for menu in menus.values():
         selected = []
         for index, pattern in enumerate(patterns):
-            matches = [d for d in menu if pattern.search(d["name"])]
+            if terms[index] == "spicy":
+                matches = [d for d in menu if d["spice_level"] >= 4]
+            elif terms[index] in {"sweet", "dessert"}:
+                matches = [d for d in menu if sweet(d["name"])]
+            else:
+                matches = [d for d in menu if pattern.search(d["name"])]
             if matches:
                 found.setdefault(index, matches[0]["name"])
                 selected.append(min(matches, key=lambda d: Decimal(d["unit_price"])))
@@ -456,6 +467,15 @@ def combined_menu(t, data, choices):
         args["additional_dish_ids"] = [d["dish_id"] for d in others]
         args["additional_quantities"] = [line.quantity for line in t.additions[1:]]
         return name, args
+    if "spicy" in terms and {"sweet", "dessert"}.intersection(terms) and len(terms) == 2:
+        limits = data.get("limits") or t.m.limits
+        total, eta = limits.get("max_total"), limits.get("max_eta_minutes")
+        price = ("under" if limits.get("strict_total") else "within") + f" ₹{total}" if total else ""
+        time = f"within {eta} minutes" if eta is not None else ""
+        detail = " and ".join(v for v in (price, time) if v)
+        t.answer = ("I couldn’t find one restaurant offering both a spicy dish and a dessert "
+                    + (detail or "under your limits") + ". Nothing was added.")
+        return
     available = "Individual matches: " + ", ".join(dict.fromkeys(found.values())) + ". " if found else ""
     t.answer = (t.prefix + " " + available + "I couldn’t verify the full combination at one restaurant under your limits. "
                 "Menus list spice levels, but not every flavour or serving temperature. "

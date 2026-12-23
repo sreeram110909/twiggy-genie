@@ -614,3 +614,19 @@ The expanded Groq schema has controlled SDK coverage but no live acceptance
 evidence yet. No new inference was dispatched. Keep the previous 14/54
 ledger and reserve 22 for judges. Resume only with confirmed capacity,
 starting at the remaining unseen probes. Keep historic reports separate.
+
+### Budget and same-restaurant flavour requests
+
+The earlier parser retained the 40-minute limit but missed “within ₹800”.
+A subsequent 800 was routed to quantity editing. Codex added inclusive
+“within” budget parsing, budget-specific reply handling, and separate
+matching for each food description in a counted dish list. The matcher
+checks each restaurant's eligible results rather than applying a spicy
+filter to every dish. Spicy means a level of at least 4. Dessert matching
+uses the existing name-based category helper. No catalogue row was changed.
+
+An offline intersection of restaurant IDs from v1 found no restaurant with
+both a recognized sweet and a spice level 4–5 dish. The correct response is
+a clear no-match with both limits, no selection questions and no partial
+addition. Focused tests passed for the reported wording with consent on
+and off and for a numeric answer after a genuine budget question.

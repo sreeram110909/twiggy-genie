@@ -14,6 +14,8 @@ from .mcp_client import WRITES
 from .providers import Unavailable
 from .resolver import (
     ALLERGY_QUESTION,
+    AMOUNT,
+    BUDGET_QUESTION,
     DISH,
     NUT_QUESTION,
     checkout_request,
@@ -109,6 +111,14 @@ async def understand(state: Flow):
     if t.command != "interpret" or t.m.operation:
         return state
     if not t.problem:
+        # A numeric answer belongs to the preceding question, not a cart edit.
+        last = t.thread.messages[-1].get("text") if t.thread.messages else None
+        budget_reply = t.m.question == "budget" or (
+            t.m.question == "restriction" and last == BUDGET_QUESTION
+        )
+        if budget_reply and re.fullmatch(AMOUNT, t.text):
+            t.m.question = "budget"
+            t.text = "at most " + t.text
         t.delta, t.problem = constraints(t.text)
         t.requested_foods = combined_order(t.text)
         if not t.problem and re.search(r"\b(?:order|add|get|bring)\b", t.text) and re.search(
@@ -121,7 +131,7 @@ async def understand(state: Flow):
             # Without consent, preserve local availability checks. A provider may
             # interpret the whole request once but cannot authorize checkout.
             t.intent = None
-            if t.provider is None:
+            if t.provider is None or set(t.requested_foods) <= {"spicy", "sweet", "dessert"}:
                 t.intent = simple("search")
                 t.additions = food_lines(t.requested_foods)
         elif not t.intent:

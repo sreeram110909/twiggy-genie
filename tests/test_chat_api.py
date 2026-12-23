@@ -410,3 +410,28 @@ async def test_high_value_batch_requires_separate_approval(chat):
     challenge = await chat.send("yes")
     assert challenge["state"] == "AWAITING_HIGH_VALUE_APPROVAL" and not challenge["order_id"]
     assert (await chat.send("no"))["state"] == "IDLE"
+
+
+@pytest.mark.parametrize("consent", [False, True])
+async def test_two_flavours_same_restaurant_with_budget_and_eta(chat, consent):
+    result = await chat.send(
+        "I'm starving, don't ask me anything. Get me two different dishes from the same restaurant, "
+        "one spicy and one sweet, within ₹800 and delivered in 40 minutes.",
+        ai_consent=consent,
+    )
+    assert result["limits"]["max_total"] == "800" and not result["limits"]["strict_total"]
+    assert result["limits"]["max_eta_minutes"] == 40
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    answer = result["messages"][-1]["text"]
+    assert "spicy dish and a dessert" in answer and "₹800" in answer and "40 minutes" in answer
+    assert not result["preview"] and not result["question"] and not result["order_id"]
+
+
+async def test_numeric_reply_to_budget_is_not_quantity(chat):
+    first = await chat.send("I have a budget", ai_consent=False)
+    assert first["question"] == "budget"
+    result = await chat.send("800", ai_consent=False)
+    assert result["limits"]["max_total"] == "800"
+    assert "₹800" in result["messages"][-1]["text"]
+    assert "portions" not in result["messages"][-1]["text"]
+    assert "add_to_cart" not in chat.tools()
