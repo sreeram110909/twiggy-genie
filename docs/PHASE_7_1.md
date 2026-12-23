@@ -516,3 +516,71 @@ The parser separates restriction clauses and matching uses the full eligible
 result locally without sending it to a provider. All three failing cases
 passed on the focused rerun. Run the chat, agent conversations and agent
 MCP tests on disposable PostgreSQL. These are controlled tests only.
+
+### Atomic multi-dish review
+
+This supersedes the previous read-only limitation for verified additions.
+The user approved two optional flat MCP fields. The public server still has
+eight tools. No new database table, migration, service or UI change was needed.
+
+    Request → local safety checks → consented interpretation or literal items
+            → view_cart → search_restaurants → one add_to_cart → preview_order
+            → wait for explicit approval → optional second approval → receipt
+
+- In intelligence/schemas.py and prompts.py, query accepts a literal phrase
+  or an ordered list of phrases and counts. One request uses one interpretation.
+  Masking still applies. A structured response is a suggestion. It cannot
+  authorize approval, name database IDs or set a payable price.
+- resolver.py and graph.py check the source text, counts and request intent.
+  With no consent, straightforward literal additions work locally. Incomplete,
+  inconsistent or unsupported interpretations cannot trigger a partial batch.
+  A model outage can still return menu information. A browse request stays read-only.
+- decisions.py groups eligible MCP results by restaurant. Within a menu it
+  compares decimal unit prices, then ranks complete combinations by price.
+  Broad or overlapping phrases can be ambiguous. If two phrases resolve to
+  the same ID, that selection is skipped. This is a conservative heuristic,
+  not a general optimizer. Ask for distinct dish names if no match appears.
+- interfaces/mcp_tools.py adds paired optional additional_dish_ids and
+  additional_quantities. The first item keeps its original fields. Additions
+  require the current version, distinct IDs and 1–7 extra quantities. They
+  cannot include a switch or spending override. REST and manual edits are unchanged.
+- business_logic/cart.py locks the owner and loads all requested rows, validates
+  the entire proposed cart including existing quantities, then persists once.
+  One changed basket means one version increment. A failed addition writes no
+  lines. Preview is a separate versioned call. If interrupted after commit,
+  recover the basket instead of repeating the addition. Declining withdraws
+  approval and leaves the basket intact.
+
+#### Reproduction and walkthrough
+
+Use the disposable PostgreSQL setup, then run
+`python -m pytest -q tests/test_mcp_contract.py tests/test_chat_api.py tests/test_agent_providers.py`.
+Run `npm run e2e` from presentation against the disposable local server.
+The controlled Groq SDK test verifies request serialization and local parsing
+of a synthetic response only. It does not establish live provider accuracy.
+
+Seven frontend tests and six local Chrome journeys passed. A local synthetic
+registered account requested two masala dosas and one idli sambar under ₹1,500.
+The graph made four MCP calls, produced one ₹816 review in 304 ms and declined
+it in 67 ms. No inference was used. Concurrent identical batches yielded
+one commit and one stale version. A separate high-value test required a
+second approval. Tests also covered invalid arrays, same-ID duplicates,
+profile restrictions, existing lines, time limits, budget boundaries,
+provider omissions, extra items, quantity changes and outages.
+
+**Why change MCP?** Sequential calls committed one item at a time. An error on
+the second dish could leave a partial order. The paired fields preserve old calls
+and let PostgreSQL commit all additions together.
+
+**Why verify the model?** A correctly shaped response can still omit a dish or
+misread a count. The request and catalogue supply independent evidence.
+
+**Can Genie promise every request?** No. The dataset lacks many flavour labels,
+the model can misunderstand unfamiliar phrasing, and privacy masking can remove
+important context. Unsupported combinations should stay unpurchased.
+
+**What happens after a timeout?** Read the current cart. Do not replay the edit
+or infer that an order was placed.
+
+**Why not auto-confirm?** Only the person reviewing the current receipt can
+approve the simulated purchase. Above ₹2,000 a second approval is mandatory.

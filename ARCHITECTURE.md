@@ -326,7 +326,7 @@ Each successful request creates a **new isolated user**, even for the identical 
 |---|---|---|
 | `search_restaurants` | Optional query, cuisine, veg or diet restriction, price, quantity, minimum rating, spice, exclusions, `max_total` and `max_eta_minutes` | Matching restaurant IDs, cuisine, rating and qualifying dish IDs with consistent prices and ETAs |
 | `get_menu` | `restaurant_id`, optional eligibility and search filters | Restaurant details, availability and dish records with IDs, diet, Jain flag, allergens, spice, unit price, rating, prep and ETA |
-| `add_to_cart` | `dish_id`, `quantity`, optional operation, replacement target and expected cart version | Validated cart, items, totals and version. Keep ordinary add simple. Support set, remove and atomic replacement without extra tool names |
+| `add_to_cart` | `dish_id`, `quantity`, optional operation, replacement target, expected cart version and optional paired additional IDs and quantities | Validated cart, items, totals and version. Keep ordinary add simple. Support set, remove and atomic replacement without extra tool names |
 | `view_cart` | No user ID or required cart ID | Current user’s lines, quantities, unit and line totals, restaurant, ETA, issues and version. Empty cart is a valid result |
 | `preview_order` | Optional limits, `expected_version` and `revise_limits`, or `decline_confirmation_id` alone | Valid receipt and expiring ID, blocking reason or immediate invalidation |
 | `place_order` | Required `confirmation_id` and optional `high_value_approved` defaulting to `false` | Placed order and ID, second-approval requirement or explicit rejection. The model cannot supply the payable amount |
@@ -336,6 +336,19 @@ Each successful request creates a **new isolated user**, even for the identical 
 Use typed Pydantic inputs and outputs with bounded quantities, valid IDs and explicit monetary units. Return machine-readable business outcomes alongside concise human-readable guidance. Example outcome names include `diet_conflict`, `allergen_conflict`, `restaurant_closed`, `budget_exceeded`, `stale_preview`, `confirmation_expired` and `requires_high_value_approval`. Keep credentials and private details out of errors.
 
 A remote client can communicate only the constraints it sends. Document how to pass request limits and exclusions. Bind supplied constraints to the active cart or preview so an omitted field on a later call cannot silently remove them. Always apply server-known profile restrictions.
+
+### Phase 7.1 multi-item extension
+
+The model can return a list of literal dish phrases and quantities in the
+existing query field. The graph checks the original text and registered
+consent. The model cannot select IDs or approve purchases. Genie compares
+eligible menu matches by restaurant and estimates the cheapest qualifying
+combination using decimal unit prices. PostgreSQL remains authoritative.
+The MCP-only `CartAddition` schema pairs `additional_dish_ids` and
+`additional_quantities` for up to seven additional distinct lines. The owner
+lock, version check, full quote and persistence happen once in one transaction.
+A successful add is followed by a separate version-bound preview. A lost
+response is recovered by reading the basket, never by replaying the add.
 
 ## 6. Catalogue injection protection
 

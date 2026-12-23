@@ -344,6 +344,21 @@ after local setup. See [Phase 3 evidence and limitations](docs/PHASE_3.md).
 
 ## Genie chat
 
+### Multi-dish orders
+
+Try “Order two masala dosas and one idli sambar under 1500” with a sample
+Bengaluru profile. Availability depends on your saved restrictions and basket.
+Check the complete review before approving. Closing the review declines the
+confirmation and leaves the items in your basket. Registered users can opt
+into AI for synthetic data. Simple literal combinations work without inference.
+
+MCP clients can send `additional_dish_ids` and `additional_quantities` as
+parallel arrays of one to seven extra lines in an `add_to_cart` call. Supply
+`dish_id`, the first quantity, the current `expected_version` and all binding
+limits. Use distinct IDs and operation `add`. Combining a limit revision or
+restaurant switch with the batch is rejected. Re-read the basket if the result
+is uncertain. Existing single-item calls and the REST schema are unchanged.
+
 ### Try Genie without a shared password
 
 This demo is for eligible adult hackathon reviewers in India using synthetic
@@ -517,3 +532,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 23 Dec 2026 | Codex | Integrated the supplied Twiggy design kit, explicit signup and demo choices, session-only Explore ranking, live cart and approval dialog. Tested PostgreSQL, mobile decline, saved preferences, mixed carts, high-value approval, cancellation and SSE recovery. |
 | 23 Dec 2026 | Codex | Investigated HTTP 400 responses with eight paired Groq calls and five unseen live probes, verified the production catalogue read-only, added conservative recovery, profile ranking persistence and independent refusal checks. Tests caught false allergy clarifications. Controlled results remain separate from live scores. See [Phase 7.1](docs/PHASE_7_1.md). |
 | 24 Dec 2026 | Codex | Added explicit consent for registered chat and a judge reserve. Reproduced a blocked sweet request, tested switching from spicy to sweet, preserved checkout approvals and verified registered ordering. See [the follow-up](docs/PHASE_7_1.md#registered-chat-follow-up). |
+| 24 Dec 2026 | Codex | Extended structured interpretation to multiple dishes, added atomic versioned MCP additions, and exercised rollback, concurrency, provider fixtures and automatic review in Chrome. See [multi-dish review](docs/PHASE_7_1.md#atomic-multi-dish-review). |
