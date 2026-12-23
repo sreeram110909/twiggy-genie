@@ -584,3 +584,10 @@ or infer that an order was placed.
 
 **Why not auto-confirm?** Only the person reviewing the current receipt can
 approve the simulated purchase. Above ₹2,000 a second approval is mandatory.
+
+The first 386-test local run passed. A separate outage comparison showed
+a restaurant-first request followed by a comma had entered combination
+search. This changed a diagnostic category even though the strict score
+was unchanged. Restaurant-first requests now stay on the ordinary route,
+and a trailing restaurant qualifier is never stripped from an item to
+manufacture a menu match. The regression uses an unrelated restaurant.

@@ -82,3 +82,10 @@ def test_dish_before_allergy_is_not_an_unknown_ingredient():
     assert constraints(text) == ({"exclude_allergens": ["dairy"]}, None)
     assert recovery_search(text).query == "south indian"
     assert recovery_search("show dosa without peanuts under 500").query == "dosa"
+
+
+def test_restaurant_clause_is_not_an_item_list():
+    from intelligence.resolver import combined_order
+
+    assert not combined_order("order from the corner cafe, whichever dish is fastest")
+    assert combined_order("order rice and salad from the corner cafe")[-1] == "salad from the corner cafe"

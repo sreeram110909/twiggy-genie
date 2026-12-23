@@ -126,7 +126,9 @@ def combined_order(text):
     if not body:
         match = re.match(r"^(?:i would like|i'd like|i want|please get|mujhe|can i get|show me|find me) (.+)$", text)
         body = match[1] if match else ""
-    if not body or re.search(r"\b(?:if|unless|instead|except|or|cancel|confirm|replace|remove)\b", body):
+    if not body or body.startswith("from ") or re.search(
+        r"\b(?:if|unless|instead|except|or|cancel|confirm|replace|remove)\b", body
+    ):
         return ()
     parts = re.split(r"\s*(?:,(?!\d)|\b(?:and|aur|plus|along with)\b)\s*", body)
     if len(parts) < 2:
