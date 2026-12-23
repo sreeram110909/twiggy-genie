@@ -200,3 +200,14 @@ async def test_registered_metered_workflow_and_exhaustion(chat, app, monkeypatch
     after = await chat.send("i need something sweet")
     assert after["options"] and after["limits"] == first["limits"]
     assert calls == ["api.groq.com"]
+
+
+async def test_switch_from_spicy_to_sweet_retains_binding_limits(chat):
+    first = await chat.send("something spicy under 450", ai_consent=False)
+    assert first["filters"]["min_spice"] == 4
+    result = await chat.send("i need something sweet", ai_consent=False)
+    assert "min_spice" not in result["filters"]
+    assert result["limits"] == first["limits"] and result["limits"]["max_total"] == "450"
+    assert "Switched from spicy" in result["messages"][-1]["text"]
+    assert result["options"] and not result["preview"]
+    assert not chat.events[-1]["usage"]

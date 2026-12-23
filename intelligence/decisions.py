@@ -384,6 +384,11 @@ def with_cart(t, data):
     category = None
     if re.search(r"\b(?:desserts?|sweets?|meetha)\b", t.text):
         category = "dessert"
+        # A fresh sweet craving replaces a previous spicy browse, never a purchase limit.
+        if (action == "search" and not t.query and not t.recovery
+                and not re.search(r"\b(?:spicy|spice|mirchi)\b", t.text)
+                and m.filters.pop("min_spice", None) is not None):
+            t.prefix = "Switched from spicy to sweet for this search."
     elif intent.preference == "light" or re.search(r"\blight\b", t.text):
         category = "light"
     elif re.search(r"\b(lunch|dinner|breakfast|meal)\b", t.text):
