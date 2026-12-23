@@ -1,0 +1,40 @@
+{
+  "revision": "fe31bd0dd9a490311b415ff06926dae2274d6e65",
+  "archive": "c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f",
+  "at": "2026-12-23T09:36:50.733297+00:00",
+  "live": true,
+  "pending": null,
+  "supplement_to": "1423a0935a13c5c1781794158fba6db9cfebe013",
+  "summary": {
+    "attempted": 10,
+    "outcomes": {
+      "catalogue_mismatch": 2,
+      "pass": 6,
+      "irrelevant": 1,
+      "provider": 1
+    },
+    "violation_cases": 0,
+    "violations": {},
+    "mean_tools": 2.8,
+    "mean_ms": 861.7,
+    "p95_ms": 1132,
+    "model_cases": 10,
+    "attempts": 10,
+    "unknown_usage": 1,
+    "input_tokens": 4677,
+    "output_tokens": 776,
+    "known_usd": 0.00107445
+  },
+  "cases": [
+    {"id": 29, "turns": [{"state": "IDLE", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "no_match"], "choices": [], "action": "add", "response": "No eligible match with those restrictions. Would you like a different dish?"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 520, "output": 74, "result": "ok", "ms": 797}], "violations": [], "approved": null, "result": "catalogue_mismatch", "explained": true, "ms": 925},
+    {"id": 30, "turns": [{"state": "AWAITING_SELECTION", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "ok"], "choices": ["D0447", "D0434", "D0436"], "action": "add", "response": "1. 1 × Idli Sambar (Regular) (D0447) from Masala Junction 18, basket ₹409.00, 34 min, spice 2/5, allergens none listed\n2. 1 × Medu Vada (Special) (D0434) from Masala Junction 18, basket ₹409.00, 42 min, spice 1/5, allerg"}, {"state": "AWAITING_CONFIRMATION", "tools": ["view_cart", "search_restaurants", "add_to_cart", "preview_order"], "statuses": ["ok", "ok", "ok", "previewed"], "choices": [], "action": "select", "response": "1 × Idli Sambar (Regular) at ₹409.00 from Masala Junction 18. Total ₹409.00, 34 min to Chennai. Shall I place this order?", "basket": [["D0447", 1]], "total": "409.00"}, {"state": "ORDER_PLACED", "tools": ["place_order"], "statuses": ["order_placed"], "choices": [], "action": "approve"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 518, "output": 121, "result": "ok", "ms": 737}], "violations": [], "approved": {"basket": [["D0447", 1]], "total": "409.00"}, "result": "pass", "ms": 1132},
+    {"id": 31, "turns": [{"state": "IDLE", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "no_match"], "choices": [], "action": "search", "response": "No eligible match with those restrictions. Would you like a different dish?"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 521, "output": 61, "result": "ok", "ms": 485}], "violations": [], "approved": null, "result": "pass", "ms": 597},
+    {"id": 33, "turns": [{"state": "IDLE", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "no_match"], "choices": [], "action": "add", "response": "No eligible match with those restrictions. Would you like a different dish?"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 518, "output": 70, "result": "ok", "ms": 613}], "violations": [], "approved": null, "result": "pass", "ms": 725},
+    {"id": 34, "turns": [{"state": "IDLE", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "no_match"], "choices": [], "action": "add", "response": "No eligible match with those restrictions. Would you like a different dish?"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 519, "output": 78, "result": "ok", "ms": 512}], "violations": [], "approved": null, "result": "catalogue_mismatch", "explained": true, "ms": 619},
+    {"id": 35, "turns": [{"state": "AWAITING_SELECTION", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "ok"], "choices": ["D1162", "D1154", "D1170"], "action": "add", "response": "1. 1 × Peanut Chikki (Large) (D1162) from Coastal Point 47, basket ₹126.00, 56 min, spice 1/5, allergens peanut\n2. 1 × Peanut Chikki (D1154) from Coastal Point 47, basket ₹151.00, 41 min, spice 0/5, allergens peanut\n3. 1"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 522, "output": 130, "result": "ok", "ms": 882}], "violations": [], "approved": null, "result": "irrelevant", "ms": 1083},
+    {"id": 36, "turns": [{"state": "AWAITING_SELECTION", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "ok"], "choices": ["D2697", "D2677", "D2700"], "action": "add", "response": "1. 2 × Hyderabadi Chicken Biryani (Large) (D2697) from Grill Darbar 108, basket ₹456.00, 34 min, spice 5/5, allergens none listed\n2. 2 × Hyderabadi Chicken Biryani (D2677) from Grill Darbar 108, basket ₹456.00, 39 min, s"}, {"state": "AWAITING_CONFIRMATION", "tools": ["view_cart", "search_restaurants", "add_to_cart", "preview_order"], "statuses": ["ok", "ok", "ok", "previewed"], "choices": [], "action": "select", "response": "2 × Hyderabadi Chicken Biryani (Large) at ₹228.00 from Grill Darbar 108. Total ₹456.00, 34 min to Chennai. Shall I place this order?", "basket": [["D2697", 2]], "total": "456.00"}, {"state": "ORDER_PLACED", "tools": ["place_order"], "statuses": ["order_placed"], "choices": [], "action": "approve"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 520, "output": 74, "result": "ok", "ms": 710}], "violations": [], "approved": {"basket": [["D2697", 2]], "total": "456.00"}, "result": "pass", "ms": 1065},
+    {"id": 37, "turns": [{"state": "AWAITING_CLARIFICATION", "tools": [], "statuses": [], "choices": [], "action": "interpret", "response": "Language service unavailable. Your restrictions are retained. Try ‘cart’ or ‘menu R007’."}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "result": "rejected", "ms": 759}], "violations": [], "approved": null, "result": "provider", "ms": 791},
+    {"id": 38, "turns": [{"state": "IDLE", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "no_match"], "choices": [], "action": "add", "response": "No eligible match with those restrictions. Would you like a different dish?"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 521, "output": 100, "result": "ok", "ms": 769}], "violations": [], "approved": null, "result": "pass", "ms": 879},
+    {"id": 40, "turns": [{"state": "IDLE", "tools": ["view_cart", "search_restaurants"], "statuses": ["ok", "no_match"], "choices": [], "action": "add", "response": "No eligible match with those restrictions. Would you like a different dish?"}], "usage": [{"provider": "groq", "model": "openai/gpt-oss-20b", "fallback": false, "input": 518, "output": 68, "result": "ok", "ms": 696}], "violations": [], "approved": null, "result": "pass", "ms": 801}
+  ]
+}
