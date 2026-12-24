@@ -677,3 +677,50 @@ Walkthrough question — How do we know a profile saved? The API commits the
 change, the client refreshes server state, and browser tests reload and
 read the actual controls. Checking that a message exists alone missed the
 offscreen problem.
+
+### Request scope and visible alternatives
+
+A synthetic account reproduced the screenshot. After a spicy search capped
+at ₹800 and 35 minutes, a new ₹5,000 and 40-minute combination still sent
+the old limits to search. The graph always tightened the previous numbers.
+The old spice minimum filtered every dessert. The frontend collapsed the
+explanation and presented a standalone choice as a match. MCP respected
+the filters it received.
+
+    new request → extract explicit limits → read cart via MCP
+        → apply profile and active limits → check each restaurant
+        → complete basket for review OR separate choices with explanation
+
+- In the resolver and decisions, fresh searches on empty baskets replace
+  only stated numeric bounds. A previous filter is cleared when the food
+  goal changes. Follow-ups still retain context. Existing baskets, allergies,
+  diets and the profile ceiling keep their protections.
+- A comparison of restaurant IDs across the supplied v1 dishes found zero
+  restaurants with both a recognized dessert and spice 4 or 5. The words
+  in a restaurant name cannot establish that a dish is sweet.
+- Chat labels alternatives above the cards. A plain yes cannot select a
+  substitute. An explicit selection still goes through a fresh MCP check.
+  A new profile version retires old offers. The first version of this
+  check omitted direct menu reads. Two regressions exposed it and both
+  passed after including get_menu.
+- Blank browser budgets use the documented ₹500 default. Zero remains a
+  valid explicit amount. Clearing an input does not remove purchase checks.
+  Save changes applies the same ranking preferences to Explore and Genie.
+- “Light” is a menu-name heuristic. “Mild” uses spice 0–2 and excludes
+  desserts for delegated meals. Neither describes nutrition. A model
+  omission cannot verify a flavour missing from the data.
+- Reproduce with the Phase 7.1 commands above, including
+  `python -m pytest tests/test_request_scope.py tests/test_chat_api.py`
+  and `npm run e2e` in presentation. Use the disposable database only.
+
+Walkthrough question — Why can two limits be different? Profile holds a
+default. A stricter request applies to the current order. The basket shows
+both when they differ. A fresh search can replace stated browsing bounds
+without authorizing a change to a committed basket.
+
+The local regression rerun passed 420 backend checks and 7 frontend unit
+tests. The controlled provider outage repeated the previous strict results
+across 40 cases, with 8 passes, 30 provider failures, 2 catalogue mismatches
+and zero observed constraint violations. Mean tool count was 1.275, mean
+latency 70.2 ms and p95 168 ms. No provider inference was attempted.
+The live quota checkpoint remains 14/54 attempts with 22 reserved for judges.

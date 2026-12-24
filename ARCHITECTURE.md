@@ -351,6 +351,14 @@ limits. Failed combinations can offer individual choices with one-portion
 pricing. Stale selections cannot authorize mutations. No schema migration
 or extra inference round trip is needed.
 
+An empty-basket food request can replace the numeric browsing limits
+it explicitly states. Omitted limits, diet and exclusions are retained.
+Existing cart restrictions still apply through MCP. A mood or replacement
+price filter belongs to its search. Separate alternatives carry a visible
+explanation and require an explicit choice. The proposal in conversation
+JSON records the profile version before menu discovery. Reads and claims
+discard stale offers when the version changes.
+
 ### Phase 7.1 multi-item extension
 
 The model can return a list of literal dish phrases and quantities in the
@@ -707,10 +715,10 @@ Represent loading, no matches, declined approval, expired preview, connection lo
 | Images | Supplied animated chef, representative food photography for matching families and a neutral fallback |
 | Icons | Lucide outlines, supplied bowl mark and labelled controls |
 
-New browser users choose diet, location and total budget before ordering.
+Browser users choose diet and location. Leaving the optional budget blank uses ₹500. Zero remains binding. The four evaluator fields remain mandatory.
 Demo setup extends the original consent request with optional typed profile fields.
 Phase 7.1 adds one private JSONB field (users.taste, Alembic 0005). Likes,
-dislikes and spice rank eligible Explore results as a draft. Saving through
+dislikes and spice stay in the form until saved. Saving through
 the owner-scoped profile route persists them for Explore and Genie. They never
 go to the model. Profile version changes still invalidate previews. All
 commerce decisions remain on the server.

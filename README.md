@@ -14,14 +14,12 @@ a registered test account with sample details. Simple requests like “I need so
 model key is required. See the [official sample results](#evaluation) and [Phase 7 walkthrough](docs/PHASE_7.md).
 
 The supplied Twiggy desktop kit and mobile video guide the interface. Use the
-avatar for Profile and connections. Likes, dislikes and spice ranking affect
-Explore immediately. Use Save changes on Profile to keep them for Explore and
-Genie after reload. The server still enforces the saved
+avatar for Profile and connections. Use Save changes on Profile to apply likes, dislikes and spice ranking to both Explore and Genie. The server still enforces the saved
 profile and stricter conversation limits. No live courier location is available.
 
 ### Two-minute browser walkthrough
 
-1. Choose a city, diet and cart budget. Select any allergens to exclude.
+1. Choose a city and diet. Budget is optional and defaults to ₹500. Select any allergens to exclude.
    For a mixed group, choose **Veg + non-veg**. In Explore, add an eligible dish.
    Open Genie chat, expand the MCP activity and compare it with the cart.
    Manual edits use no AI credits. Select **Review order**.
@@ -221,7 +219,7 @@ uses the non-Secure `twiggy_session` cookie.
 
 | Method and path | Input and result |
 | --- | --- |
-| `POST /api/auth/signup` | Username, password, diet, allergens, budget and an `address` object. 201 created, 409 duplicate. |
+| `POST /api/auth/signup` | Username, password, diet, allergens, optional budget and an `address` object. 201 created, 409 duplicate. |
 | `POST /api/auth/demo` | [Explicit consent](#try-genie-without-a-shared-password). 204 starts an isolated synthetic web session. |
 | `POST /api/auth/login` | Username and password. 204 sets a fresh web session. |
 | `GET /api/profile` | Signed-in user's preferences, addresses and version. Budget and coordinates are decimal strings on reads to preserve precision. |
@@ -368,6 +366,17 @@ suggest a related food. Only eligible results from MCP are shown. If a
 bundle is unavailable, any individual options are priced separately.
 Selecting an alternative opens review after a new availability check.
 If no suitable alternative exists, Genie leaves the basket unchanged.
+
+A new food request with an empty basket can specify a new price or ETA
+for browsing. Omitted limits carry forward. An active basket retains its
+binding limits. Profile shows the saved budget and the active order limit
+separately. Clearing the optional budget field and saving restores ₹500.
+A zero budget stays zero. Evaluator profiles still require a numeric budget.
+
+When no single restaurant can meet a combined request, Genie explains
+why and labels separately priced alternatives. Choose a specific option
+to review it. Try “Order something light within 40 minutes” for a meal
+without naming a dish. Review always comes before purchase.
 
 ### Try Genie without a shared password
 
@@ -544,3 +553,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 24 Dec 2026 | Codex | Added explicit consent for registered chat and a judge reserve. Reproduced a blocked sweet request, tested switching from spicy to sweet, preserved checkout approvals and verified registered ordering. See [the follow-up](docs/PHASE_7_1.md#registered-chat-follow-up). |
 | 24 Dec 2026 | Codex | Extended structured interpretation to multiple dishes, added atomic versioned MCP additions, and exercised rollback, concurrency, provider fixtures and automatic review in Chrome. See [multi-dish review](docs/PHASE_7_1.md#atomic-multi-dish-review). |
 | 24 Dec 2026 | Codex | Added bounded conversation context and checked selectable alternatives against MCP. Reproduced offscreen profile feedback with synthetic accounts and verified scroll visibility, persisted values and failure handling in Chrome. [Evidence](docs/PHASE_7_1.md#follow-up-context-alternatives-and-profile-feedback). |
+| 24 Dec 2026 | Codex | Reproduced stale browsing limits and an obscured no-match explanation. Scoped price, ETA and flavour filters, checked stored offer versions, and tested optional budgets and individual alternatives. [Request scope](docs/PHASE_7_1.md#request-scope-and-visible-alternatives). |
