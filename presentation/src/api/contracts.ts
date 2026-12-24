@@ -8,7 +8,7 @@ export type Session = {
   remaining_inference_turns: number | null;
   next_eligible_at: string | null;
   inference_status:
-    "restricted" | "available" | "exhausted" | "limited" | "unavailable";
+    "restricted" | "available" | "exhausted" | "unavailable";
   can_manage_mcp_tokens: boolean;
 };
 export type Address = {

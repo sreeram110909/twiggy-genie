@@ -46,15 +46,6 @@ function App() {
     window.addEventListener("signed-out", end);
     window.addEventListener("focus", renew);
     const s = session.data;
-    const next = s?.next_eligible_at
-      ? setTimeout(
-          renew,
-          Math.max(
-            1000,
-            Date.parse(s.next_eligible_at) - Date.now() - s.offset + 100,
-          ),
-        )
-      : undefined;
     const restored = (event: PageTransitionEvent) => {
       if (event.persisted) window.location.reload();
     };
@@ -70,7 +61,6 @@ function App() {
       window.removeEventListener("signed-out", end);
       window.removeEventListener("focus", renew);
       clearTimeout(timer);
-      clearTimeout(next);
       window.removeEventListener("pageshow", restored);
     };
   }, [session.data]);

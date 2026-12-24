@@ -49,7 +49,6 @@ export function Workspace({ session }: { session: AccessState }) {
   const aiLabel = {
     available: g.aiReady ? "AI chat ready" : "AI chat available",
     restricted: "Guided mode",
-    limited: "AI cooling down",
     exhausted: "AI temporarily unavailable",
     unavailable: "AI unavailable",
   }[info];
@@ -178,19 +177,6 @@ export function Workspace({ session }: { session: AccessState }) {
             )}
             {isChat && (
               <>
-                {info === "limited" && session.next_eligible_at && (
-                  <div className="notice">
-                    Next AI turn in{" "}
-                    <Timer
-                      until={session.next_eligible_at}
-                      offset={session.offset}
-                    />{" "}
-                    ·{" "}
-                    <Link className="link" to="/explore">
-                      Explore menu
-                    </Link>
-                  </div>
-                )}
                 {(info === "exhausted" || info === "unavailable") && (
                   <section className="empty-credit row">
                     <Compass />

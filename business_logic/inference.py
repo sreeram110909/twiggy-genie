@@ -42,14 +42,6 @@ class Budget:
             current = Usage.event_id == self.event_id
             if await db.scalar(select(Usage.id).where(owner, current, Usage.provider == provider)):
                 return "duplicate"
-            # A fallback for this event consumes a provider slot but no additional turn.
-            recent = await db.scalar(
-                select(func.count(Usage.event_id.distinct())).where(
-                    owner, ~current, Usage.started_at > minute
-                )
-            )
-            if recent >= setting("GENIE_USER_RPM", 2):
-                return "user_quota"
             daily, recent, tokens, token_day = (
                 await db.execute(
                     select(
@@ -107,15 +99,3 @@ class Budget:
                     duration_ms=stat["ms"],
                 )
             )
-
-
-async def next_eligible_at(db, owner, now):
-    """A fallback counts once in the same rolling minute as its turn."""
-    latest = func.max(Usage.started_at)
-    boundary = await db.scalar(
-        select(latest).where(
-            Usage.user_id == owner, Usage.started_at > now - timedelta(minutes=1)
-        ).group_by(Usage.event_id).order_by(latest.desc())
-        .offset(setting("GENIE_USER_RPM", 2) - 1).limit(1)
-    )
-    return boundary + timedelta(minutes=1) if boundary else None

@@ -263,7 +263,7 @@ async def understand(state: Flow):
                     t.recovery = True
                     t.prefix = "Language service unavailable. Please check these matches before selecting."
                     return state
-            if str(exc) in ("user_quota", "provider_quota", "rate_limit"):
+            if str(exc) in ("provider_quota", "rate_limit"):
                 t.problem = "Live language limit reached. Try a dish name, type “cart” or order in Explore."
             else:
                 t.problem = "I couldn’t process that message. Your limits still apply. Try again later or choose dishes in Explore."

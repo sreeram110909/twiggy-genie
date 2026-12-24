@@ -167,7 +167,6 @@ async def test_fallback_metering(app, demo, guest, monkeypatch, db):
     from intelligence.providers import Providers
     from intelligence.resolver import simple
 
-    monkeypatch.setenv("GENIE_USER_RPM", "1")
     app.state.providers.order = ("gemini", "groq")
     calls = []
 
@@ -209,6 +208,8 @@ async def test_fallback_metering(app, demo, guest, monkeypatch, db):
     )
     assert len(calls) == 2 and records[0].event_id == records[1].event_id
     assert result["conversation"]["preview"]
+    monkeypatch.setenv("GENIE_GROQ_RPD", "1")
+    monkeypatch.setenv("GENIE_GEMINI_RPD", "1")
     app.state.providers = Providers()
     stopped = await send(demo, "show me a spicy dosa", 1)
     assert not stopped["usage"] and len(calls) == 2 and rows(db, guest) == records
@@ -241,6 +242,7 @@ async def test_provider_outage_and_limit_leave_mcp_available(
     assert not result["conversation"]["preview"]
     assert [r[:2] for r in rows(db, guest)] == [("groq", "timeout")]
     monkeypatch.setenv("GENIE_GROQ_RPD", "1")
+    monkeypatch.setenv("GENIE_GEMINI_RPD", "1")
     assert not (await send(demo, "find dosa", 1))["usage"]
     async with mcp_client() as (call, _, _):
         await call("add_to_cart", dish_id="D0001")
@@ -253,14 +255,20 @@ async def test_atomic_reservations_and_replay(guest, db, app, monkeypatch):
 
     from business_logic.inference import Budget
 
-    monkeypatch.setenv("GENIE_USER_RPM", "1")
+    # Leave exactly one shared slot even when other tests have used this database.
+    with db.connect() as conn:
+        used = conn.scalar(text(
+            "SELECT count(*) FROM inference_usage WHERE provider='groq' "
+            "AND started_at > now() - interval '1 day'"
+        ))
+    monkeypatch.setenv("GENIE_GROQ_RPD", str(used + 1))
 
     def new():
         return Budget(app.state.identity.sessions, guest.user_id, guest.token_id, uuid4())
 
     a, b = new(), new()
     result = await asyncio.gather(a.reserve("groq"), b.reserve("groq"))
-    assert result.count(None) == result.count("user_quota") == 1
+    assert result.count(None) == result.count("provider_quota") == 1
     assert await (a, b)[result.index(None)].reserve("groq") == "duplicate"
     assert len(rows(db, guest)) == 1
     await app.state.identity.revoke(guest.user_id, guest.token_id, "web")
@@ -307,7 +315,6 @@ async def test_browser_allowance_counts_turns_and_never_manual_actions(demo, app
     assert session["remaining_inference_turns"] is None
     assert session["account_kind"] == "demo" and not session["can_manage_mcp_tokens"]
     who = await app.state.identity.resolve(demo.cookies[app.state.cookie], "web")
-    monkeypatch.setenv("GENIE_USER_RPM", "10")
     for key in ("GROQ_RPD", "GROQ_RPM", "GROQ_TPM", "GROQ_TPD", "GEMINI_RPD", "GEMINI_RPM"):
         monkeypatch.setenv("GENIE_" + key, "999999")
     for index in range(5):

@@ -168,7 +168,7 @@ async def test_registered_sweet_order_without_inference(chat, app, message):
     assert placed["order_id"] and placed["state"] == "ORDER_PLACED"
 
 
-async def test_registered_fifth_turn_and_minute_cooldown(chat, app, monkeypatch):
+async def test_registered_back_to_back_turns_and_shared_capacity(chat, app, monkeypatch):
     from intelligence.providers import Providers
     from intelligence.resolver import simple
 
@@ -186,7 +186,6 @@ async def test_registered_fifth_turn_and_minute_cooldown(chat, app, monkeypatch)
         })
 
     monkeypatch.setenv("GROQ_API_KEY", "offline-test")
-    monkeypatch.setenv("GENIE_USER_RPM", "5")
     for key in ("RPM", "RPD", "TPM", "TPD"):
         monkeypatch.setenv("GENIE_GROQ_" + key, "999999")
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
@@ -196,7 +195,9 @@ async def test_registered_fifth_turn_and_minute_cooldown(chat, app, monkeypatch)
         first = await chat.send("What dosa can I get under 450?", ai_consent=True)
         assert first["options"]
     assert first["options"] and first["limits"]["max_total"] == "450"
-    assert (await chat.http.get("/api/session")).json()["inference_status"] == "limited"
+    session = (await chat.http.get("/api/session")).json()
+    assert session["inference_status"] == "available" and session["next_eligible_at"] is None
+    monkeypatch.setenv("GENIE_GROQ_RPM", "5")
     stopped = await chat.send("Show me a mild rice dish", ai_consent=True)
     assert "Explore" in stopped["messages"][-1]["text"] and not chat.tools()
     after = await chat.send("i need something sweet")
