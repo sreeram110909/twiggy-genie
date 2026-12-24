@@ -94,7 +94,7 @@ def order_body(text):
     match = re.fullmatch(
         r"(?:(?:can|could|would) you )?(?:please )?(?:order(?: me)?|add|get me|bring me) (.+?)"
         r"((?:[,.]? (?:please|anything is fine|you (?:choose|pick)|pick for me|"
-        r"don['’]?t ask(?: me)? anything|(?:just )?(?:directly )?go to (?:the )?"
+        r"don['’]?t ask(?: me)?(?: anything)?|(?:just )?(?:directly )?go to (?:the )?"
         r"(?:payment(?: page)?|checkout))){0,4})", text
     )
     return match.groups() if match else ("", "")
@@ -216,6 +216,9 @@ def combined_order(text):
             continue
         part = re.sub(r"^(?:also |that |one |a |an |something (?!with ))+", "", part)
         part = food_scope(part)
+        # Availability wording qualifies a dish, not its menu name.
+        part = re.sub(r" (?:that you have|you have|available)$", "", part)
+        part = re.sub(r"^any (?=\w)", "", part)
         part = strip_bound_exclusion(part)
         part = re.sub(r" (?:please|chahiye|kar do)$", "", part)
         if terms and " with " in terms[-1] and re.fullmatch(KNOWN, part):

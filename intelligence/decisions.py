@@ -478,7 +478,7 @@ def course(term):
     """Use the same meal and dessert categories as a single-dish search."""
     if re.fullmatch(r"mains?|main courses?|meals?", term):
         return "main course"
-    if re.fullmatch(r"sweets?|desserts?", term):
+    if re.fullmatch(r"(?:sweets?|desserts?)(?: dish)?", term):
         return "dessert"
     if term in {"spicy", "light", "mild"}:
         return term

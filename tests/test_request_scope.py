@@ -482,3 +482,35 @@ async def test_unverified_dietary_category_browses_only_safe_options(chat, app):
                for d in view["options"])
     assert chat.tools() == ["view_cart", "search_restaurants"]
     assert not view["preview"]
+
+
+@pytest.mark.parametrize("consent", [False, True])
+async def test_flexible_second_course_stays_in_bundle(chat, consent):
+    from business_logic.recommendations import sweet
+
+    await chat.http.patch("/api/profile", json=dict(budget=5000, diet="nonveg", allergens=[]))
+    view = await chat.send(
+        "Order chicken kathi roll with any sweet dish that you have, don't ask me, directly go to the payment page",
+        ai_consent=consent,
+    )
+    assert view["alternatives"] and not view["preview"] and not view["order_id"]
+    assert any(sweet(o["name"]) for o in view["options"])
+    assert any("chicken kathi roll" in o["name"].lower() for o in view["options"])
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+
+
+async def test_available_pair_with_checkout_suffix_stops_at_review(chat):
+    view = await chat.send(
+        "Get me idli sambar with any medu vada available, don't ask me, go to checkout",
+        ai_consent=False,
+    )
+    assert len(view["preview"]["cart"]["items"]) == 2
+    assert not view["order_id"] and chat.tools().count("add_to_cart") == 1
+
+
+async def test_unavailable_named_main_never_becomes_a_dessert_order(chat):
+    await chat.http.patch("/api/profile", json=dict(diet="nonveg", allergens=[]))
+    view = await chat.send("Order chicken biryani with a gulab jamun", ai_consent=False)
+    assert view["alternatives"] and not view["preview"]
+    assert view["options"] and all("gulab jamun" in o["name"].lower() for o in view["options"])
+    assert "item 1" in view["offer_notice"] and chat.tools() == ["view_cart", "search_restaurants"]

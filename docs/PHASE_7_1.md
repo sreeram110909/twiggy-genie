@@ -896,3 +896,13 @@ All six catalogue mismatches (5, 6, 15, 20, 29 and 34) stay in the denominator. 
 Case 37 asked for a specific dish or cuisine despite a dietary category request. Similar requests had passed. The report does not establish the exact model output. A separate controlled test exposed a related problem. A comma followed by an allergen-free qualifier was treated as another dish. Commit 882181b keeps that exclusion and permits a read-only search for a generic dietary request when an interpretation cannot be grounded. The controlled vegetarian and soy-free test also checks a saved peanut exclusion and forbids cart mutation. It passed after the fix. The official score remains 33/40. No live retest of that case was made.
 
 At the end of this run 47 of 54 ordinary attempts had been used (14 earlier, 3 unseen and 30 official), plus 16/16 additional Chrome attempts. The last provider header showed 38 requests remaining. Preserve 22 for judges. Only the separate deployment checks remain planned.
+
+### Restaurant pairing and checkout wording
+
+In live Chrome, a new mixed-diet Bengaluru account with a ₹5,000 budget asked for a chicken kathi roll with any sweet dish, followed by “don't ask me, directly go to the payment page”. The response incorrectly reported missing items 2 and 3 and offered only the roll. The two read-only MCP calls succeeded. The resolver had included the instruction as a third dish and the category matcher treated availability wording as a literal dish.
+
+- In intelligence/resolver.py the checkout suffix accepts “don't ask me” with or without “anything”. List parsing separates “any” and trailing availability wording from menu names.
+- In intelligence/decisions.py a sweet dish uses the existing dessert category. No restaurant, price, dish ID or expected evaluation answer is injected.
+- tests/test_request_scope.py checks separate options under both consent settings, an unavailable named main and an eligible pair that stops at review. Run python -m pytest tests/test_request_scope.py against the disposable test database.
+
+A scan of the v1 open menus using the existing dessert classification found no single restaurant serving either of these chicken dishes alongside a dessert. The Bengaluru biryani and gulab jamun case correctly offered only gulab jamun as an alternative before the patch. Neither failed pair should add just one dish. Test an available combination with “Get me idli sambar with any medu vada available, don't ask me, go to checkout”. The expected result is a two-line review with no order until approval. This is simulated checkout and has no payment gateway.
