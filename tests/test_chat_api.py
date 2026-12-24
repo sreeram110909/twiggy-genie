@@ -168,7 +168,7 @@ async def test_registered_sweet_order_without_inference(chat, app, message):
     assert placed["order_id"] and placed["state"] == "ORDER_PLACED"
 
 
-async def test_registered_metered_workflow_and_exhaustion(chat, app, monkeypatch):
+async def test_registered_fifth_turn_and_minute_cooldown(chat, app, monkeypatch):
     from intelligence.providers import Providers
     from intelligence.resolver import simple
 
@@ -186,20 +186,22 @@ async def test_registered_metered_workflow_and_exhaustion(chat, app, monkeypatch
         })
 
     monkeypatch.setenv("GROQ_API_KEY", "offline-test")
-    monkeypatch.setenv("GENIE_USER_RPD", "1")
+    monkeypatch.setenv("GENIE_USER_RPM", "5")
     for key in ("RPM", "RPD", "TPM", "TPD"):
         monkeypatch.setenv("GENIE_GROQ_" + key, "999999")
     monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", transport)
     app.state.providers = Providers()
     app.state.providers.order = ("groq",)
-    first = await chat.send("What dosa can I get under 450?", ai_consent=True)
+    for _ in range(5):
+        first = await chat.send("What dosa can I get under 450?", ai_consent=True)
+        assert first["options"]
     assert first["options"] and first["limits"]["max_total"] == "450"
-    assert (await chat.http.get("/api/session")).json()["inference_status"] == "exhausted"
+    assert (await chat.http.get("/api/session")).json()["inference_status"] == "limited"
     stopped = await chat.send("Show me a mild rice dish", ai_consent=True)
     assert "Explore" in stopped["messages"][-1]["text"] and not chat.tools()
     after = await chat.send("i need something sweet")
     assert after["options"] and after["limits"] == first["limits"]
-    assert calls == ["api.groq.com"]
+    assert calls == ["api.groq.com"] * 5
 
 
 async def test_switch_from_spicy_to_sweet_retains_binding_limits(chat):

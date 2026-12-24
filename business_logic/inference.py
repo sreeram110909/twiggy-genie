@@ -43,15 +43,12 @@ class Budget:
             if await db.scalar(select(Usage.id).where(owner, current, Usage.provider == provider)):
                 return "duplicate"
             # A fallback for this event consumes a provider slot but no additional turn.
-            daily, recent = (
-                await db.execute(
-                    select(
-                        func.count(Usage.event_id.distinct()),
-                        func.count(Usage.event_id.distinct()).filter(Usage.started_at > minute),
-                    ).where(owner, ~current, Usage.started_at > day)
+            recent = await db.scalar(
+                select(func.count(Usage.event_id.distinct())).where(
+                    owner, ~current, Usage.started_at > minute
                 )
-            ).one()
-            if daily >= setting("GENIE_USER_RPD", 4) or recent >= setting("GENIE_USER_RPM", 2):
+            )
+            if recent >= setting("GENIE_USER_RPM", 2):
                 return "user_quota"
             daily, recent, tokens, token_day = (
                 await db.execute(
@@ -112,18 +109,13 @@ class Budget:
             )
 
 
-async def allowance(db, owner, now):
-    """Distinct turns count once, even if a fallback was dispatched later."""
-    turns = list(await db.scalars(
-        select(func.max(Usage.started_at)).where(
-            Usage.user_id == owner, Usage.started_at > now - timedelta(days=1)
-        ).group_by(Usage.event_id).order_by(func.max(Usage.started_at).desc())
-    ))
-    day = setting("GENIE_USER_RPD", 4)
-    minute = setting("GENIE_USER_RPM", 2)
-    until = now
-    if len(turns) >= day:
-        until = turns[day - 1] + timedelta(days=1)
-    if len(turns) >= minute:
-        until = max(until, turns[minute - 1] + timedelta(minutes=1))
-    return max(0, day - len(turns)), until if until > now else None
+async def next_eligible_at(db, owner, now):
+    """A fallback counts once in the same rolling minute as its turn."""
+    latest = func.max(Usage.started_at)
+    boundary = await db.scalar(
+        select(latest).where(
+            Usage.user_id == owner, Usage.started_at > now - timedelta(minutes=1)
+        ).group_by(Usage.event_id).order_by(latest.desc())
+        .offset(setting("GENIE_USER_RPM", 2) - 1).limit(1)
+    )
+    return boundary + timedelta(minutes=1) if boundary else None

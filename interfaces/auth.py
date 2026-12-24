@@ -183,7 +183,7 @@ async def session_info(request: Request, who: Principal = Depends(session)):
 
     from sqlalchemy import func, select
 
-    from business_logic.inference import allowance
+    from business_logic.inference import next_eligible_at
 
     state = request.app.state
     providers = getattr(state, "providers", None)
@@ -196,14 +196,12 @@ async def session_info(request: Request, who: Principal = Depends(session)):
         now = await db.scalar(select(func.clock_timestamp()))
         if not expires or now >= expires:
             raise HTTPException(401, "Session ended")
-        remaining, eligible = await allowance(db, who.user_id, now) if enabled else (0, None)
+        eligible = await next_eligible_at(db, who.user_id, now) if enabled else None
     status = "restricted"
     if enabled:
         status = "available"
         if not configured:
             status = "unavailable"
-        elif not remaining:
-            status = "exhausted"
         elif eligible:
             status = "limited"
     return dict(
@@ -211,6 +209,6 @@ async def session_info(request: Request, who: Principal = Depends(session)):
         session_marker=session_marker(who),
         server_time=now, expires_at=expires, chat_available=providers is not None,
         live_inference_allowed=bool(enabled and configured),
-        remaining_inference_turns=remaining, next_eligible_at=eligible,
+        remaining_inference_turns=None if enabled else 0, next_eligible_at=eligible,
         inference_status=status, can_manage_mcp_tokens=not who.guest,
     )

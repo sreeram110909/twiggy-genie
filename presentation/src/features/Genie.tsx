@@ -663,9 +663,9 @@ export function Composer({ g }: { g: Genie }) {
       ) : <p className="foot">
         {g.aiReady
           ? g.snapshot.conversation.messages.length
-            ? "You can also add dishes in Explore without using AI credits."
+            ? "You can also add dishes in Explore."
             : "Try “Spicy veg under ₹300, within 30 min. No peanuts.”"
-          : "Guided commands and manual ordering use no AI credits."}
+          : "Guided commands and manual ordering work without AI."}
       </p>}
     </>
   );

@@ -167,7 +167,7 @@ async def test_fallback_metering(app, demo, guest, monkeypatch, db):
     from intelligence.providers import Providers
     from intelligence.resolver import simple
 
-    monkeypatch.setenv("GENIE_USER_RPD", "1")
+    monkeypatch.setenv("GENIE_USER_RPM", "1")
     app.state.providers.order = ("gemini", "groq")
     calls = []
 
@@ -304,20 +304,20 @@ async def test_browser_allowance_counts_turns_and_never_manual_actions(demo, app
 
     assert (await demo.post("/api/auth/demo", json=CONSENT)).status_code == 204
     session = (await demo.get("/api/session")).json()
-    assert session["remaining_inference_turns"] == 4
+    assert session["remaining_inference_turns"] is None
     assert session["account_kind"] == "demo" and not session["can_manage_mcp_tokens"]
     who = await app.state.identity.resolve(demo.cookies[app.state.cookie], "web")
     monkeypatch.setenv("GENIE_USER_RPM", "10")
     for key in ("GROQ_RPD", "GROQ_RPM", "GROQ_TPM", "GROQ_TPD", "GEMINI_RPD", "GEMINI_RPM"):
         monkeypatch.setenv("GENIE_" + key, "999999")
-    for index in range(4):
+    for index in range(5):
         budget = Budget(app.state.identity.sessions, who.user_id, who.token_id, uuid4())
         assert await budget.reserve("groq") is None
         if not index:
             assert await budget.reserve("gemini") is None
         current = (await demo.get("/api/session")).json()
-        assert current["remaining_inference_turns"] == 3 - index
-    assert current["inference_status"] == "exhausted" and current["next_eligible_at"]
+        assert current["remaining_inference_turns"] is None
+    assert current["inference_status"] == "available" and not current["next_eligible_at"]
     result = await send(demo, None, basket_edit=dict(dish_id="D2114", expected_version=0))
     assert result["conversation"]["preview"]["cart"]["total"] == "272.00"
     assert result["usage"] == []

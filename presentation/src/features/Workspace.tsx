@@ -43,16 +43,16 @@ export function Workspace({ session }: { session: AccessState }) {
   const count = cart.items.reduce((a, i) => a + i.quantity, 0);
   const demo = session.account_kind === "demo";
   const info = session.inference_status;
-  const credits = session.remaining_inference_turns;
   const isChat = pathname === "/genie";
   const isProfile = pathname.startsWith("/profile");
   const address = g.profile.addresses.find((a) => a.is_default);
-  const creditLabel =
-    info === "restricted"
-      ? "Guided mode"
-      : info === "unavailable"
-        ? "AI unavailable"
-        : credits + (credits === 1 ? " AI credit left" : " AI credits left");
+  const aiLabel = {
+    available: g.aiReady ? "AI chat ready" : "AI chat available",
+    restricted: "Guided mode",
+    limited: "AI cooling down",
+    exhausted: "AI temporarily unavailable",
+    unavailable: "AI unavailable",
+  }[info];
   const receipt =
     g.snapshot.matched_order_id ||
     (pathname.startsWith("/orders/")
@@ -127,7 +127,7 @@ export function Workspace({ session }: { session: AccessState }) {
             <div className="chatbar row">
               <div className="credit">
                 <i className={info === "available" ? "" : "muted"} />
-                <span>{creditLabel}</span>
+                <span>{aiLabel}</span>
                 {demo && (
                   <small>
                     Demo ·{" "}
@@ -197,7 +197,7 @@ export function Workspace({ session }: { session: AccessState }) {
                     <div className="grow">
                       <b>
                         {info === "exhausted"
-                          ? "You’ve used your AI credits"
+                          ? "AI is temporarily unavailable"
                           : "AI is unavailable"}
                       </b>
                       <p>Ask for desserts or order in Explore without AI.</p>

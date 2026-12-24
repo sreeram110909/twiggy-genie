@@ -5,7 +5,7 @@ export type Session = {
   expires_at: string;
   chat_available: boolean;
   live_inference_allowed: boolean;
-  remaining_inference_turns: number;
+  remaining_inference_turns: number | null;
   next_eligible_at: string | null;
   inference_status:
     "restricted" | "available" | "exhausted" | "limited" | "unavailable";

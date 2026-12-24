@@ -25,10 +25,7 @@ export function Account({ g }: { g: Genie }) {
       </b>
       <p>
         {g.session.live_inference_allowed
-          ? g.session.remaining_inference_turns +
-            (g.session.remaining_inference_turns === 1
-              ? " AI credit left."
-              : " AI credits left.")
+          ? "AI chat is available in Genie."
           : "Try “show desserts” in Genie or order manually in Explore."}
       </p>
       {g.session.can_manage_mcp_tokens && (

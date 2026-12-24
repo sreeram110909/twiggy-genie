@@ -27,7 +27,7 @@ async def test_manual_and_agent_share_constraints(chat):
 async def test_web_limits_and_session(chat):
     session = (await chat.http.get("/api/session")).json()
     assert session["account_kind"] == "registered"
-    assert session["remaining_inference_turns"] == 4
+    assert session["remaining_inference_turns"] is None
     await chat.send("under 200")
     result = (await chat.http.post("/api/restaurants/search", json={"max_total": 800})).json()
     assert result["limits"]["max_total"] == "200.00"

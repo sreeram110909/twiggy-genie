@@ -24,7 +24,7 @@ Explore do not personalize ranking from saved tastes. No live courier location i
    Open Profile to set any dietary restrictions, allergens and default budget
    before ordering. In Explore, add an eligible dish.
    Open Genie chat, expand the MCP activity and compare it with the cart.
-   Manual edits use no AI credits. Select **Review order**.
+   Manual edits work without AI. Select **Review order**.
 2. Refresh. Check the same receipt, then decline it. The basket remains editable.
    Use **Review order** for a fresh approval.
 3. Approve a simulated order. Watch it advance in chat, open Orders and
@@ -423,8 +423,8 @@ explicitly authorized message. The old username override was removed.
 `GENIE_JUDGE_RESERVE=22` leaves the final 22 slots of the rolling Groq
 application cap for demos. Other clients using the same provider account
 need separate quota monitoring. Gemini stays off after the [matched reliability check](docs/PHASE_5_1.md#december-23-follow-up). See [.env.example](.env.example) for limits. Live interpretation
-allows up to two turns per minute and four per owner per rolling day,
-subject to shared capacity. Exact commands such as `cart`, `menu R007`,
+has no daily per-user credit cap. The default two turns per minute and shared
+provider limits still apply. Session responses return null for remaining turns when enabled. Exact commands such as `cart`, `menu R007`,
 `add D2114` and `no` use no provider quota. Independent MCP evaluation
 uses only the bearer route. See the [Phase 5 walkthrough](docs/PHASE_5.md).
 
@@ -572,3 +572,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 24 Dec 2026 | Codex | Removed automatic taste ranking and duplicate controls. Reproduced “with” routing errors, checked real menus, tested mixed baskets and temporary allergy exclusions. [Evidence](docs/PHASE_7_1.md#profile-only-safety-and-current-food-requests). |
 | 24 Dec 2026 | Codex | Tested 50 Chrome scenarios and 16 additional metered Groq calls. Checked food clauses, quantities, exclusions and review recovery. See [case-level evidence](docs/PHASE_7_1_CHROME.md). |
 | 24 Dec 2026 | Codex | Reduced the minimum password length to eight across the form and API. Tested rejection at seven and registration and sign-in at eight. |
+| 24 Dec 2026 | Codex | Removed the four-turn daily cap and AI credit counters for registered and demo users. Verified fifth-turn admission with controlled provider responses and retained shared free capacity and cooldown checks. |

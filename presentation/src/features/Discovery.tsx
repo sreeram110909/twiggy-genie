@@ -251,16 +251,7 @@ export function Discovery({ g }: { g: Genie }) {
             </p>
           )}
           <div className="limits row">
-            <span>
-              {g.session.live_inference_allowed
-                ? g.session.remaining_inference_turns +
-                  (g.session.remaining_inference_turns === 1
-                    ? " AI credit"
-                    : " AI credits") +
-                  " left · "
-                : ""}
-              Manual ordering uses no credits
-            </span>
+            <span>Order directly without AI</span>
             {g.snapshot.effective_limits.exclude_allergens.length > 0 && (
               <span>Excluding {g.snapshot.effective_limits.exclude_allergens.map(label).join(", ")}</span>
             )}
