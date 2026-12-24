@@ -767,3 +767,91 @@ Controlled outage rerun over 40 cases matched the earlier strict counts
 of 8 passes, 30 provider failures and 2 catalogue mismatches. It recorded
 zero observed constraint violations and zero inference attempts, with
 1.275 mean tool calls, 71.3 ms mean latency and 167 ms p95.
+
+### Profile-only safety and current food requests
+
+This update supersedes the earlier taste ranking and sidebar description.
+The profile keeps delivery addresses, account controls, dietary restrictions,
+allergen exclusions and default budget. Signup and demo ask for location.
+The default menu includes vegetarian and non-vegetarian options. New accounts
+exclude no allergens by default. A blank budget uses ₹500. No existing
+accounts or historical evaluation files were rewritten.
+
+The reported ordering error happened before MCP. With AI consent off,
+the local interpreter recognized “and” between dishes but rejected “with”.
+It asked for AI access without checking the menu. Separately, saved tastes
+could reorder already eligible choices. Neither a profile update nor more
+inference credits could supply an item missing from the catalogue.
+
+The first seven failing cases reproduced the consent response, missing
+multi-item review, allergy acknowledgements and an unresolved mixed list
+of known and unsupported allergens. The disposable database initially
+started on the wrong port. Those connection errors were discarded before
+running the reproductions on the correct TLS listener.
+
+A second test run exposed an incorrect test assumption. The supplied v1
+catalogue has no Bengaluru biryani dishes and no ice cream anywhere. The
+tests now check an empty result in Bengaluru and one matching component
+in Mumbai. The agent learns availability through MCP. It has no rule
+naming either city or dish for this scenario.
+
+```text
+Message -> read safety limits -> identify items and ingredients
+        -> authenticated view_cart and search_restaurants
+           -> incomplete or blocked -> explain and keep the cart
+           -> complete order -> one atomic add_to_cart -> preview_order
+        -> explicit approval -> place_order
+```
+
+- Access, Account, Workspace, Basket and Discovery remove duplicate controls.
+  Profile is the only browser editor for saved restrictions and default
+  budget. The basket still displays actual prices and checkout constraints.
+  Dish labels remain visible. Explore filters are temporary.
+- The older profile API can still round-trip private taste data so existing
+  data and clients survive. The agent reads only the profile version for
+  offer validity. Neither the agent nor Explore uses those stored tastes.
+  “My usual” requires an explicit request.
+- The resolver binds exclusions before interpreting food terms. The graph
+  distinguishes shopping from browsing. The decision code checks each
+  requested diet against actual eligible dish labels. It never expands a
+  vegetarian profile for a group request. A partial match requires a
+  separate choice. Free text about missing items is not stored as a dish.
+- A chat exclusion applies to the current order. Saving an allergy in Profile
+  protects subsequent orders too. Clarify unsupported exclusions before
+  continuing. The seven supplied allergen labels are incomplete evidence
+  about ingredients and provide no cross-contact guarantee. No menu
+  customization, arbitrary ingredient guarantee or unrestricted language
+  coverage is claimed.
+
+Reproduce using the disposable PostgreSQL setup above. Run
+`python -m pytest -q -W error`, then `npm test`, `npm run build` and
+`npm run e2e` in presentation with the local server running for the browser
+journeys. The focused coverage is in tests/test_request_scope.py,
+tests/test_demo.py, tests/test_reliability.py and presentation/tests/web.spec.ts.
+
+**Walkthrough questions**
+
+1. **Why keep Profile?** M1 requires these fields. M5 requires their
+   enforcement even when the agent or UI is bypassed.
+2. **Can a mixed group override my saved diet?** No. Each proposed line
+   must be allowed by the saved profile and the current order.
+3. **Can chat save a permanent allergy?** No. The user edits Profile
+   explicitly. The current order can only add restrictions through chat.
+4. **Why can an exact two-item request leave the cart empty?** A single
+   eligible restaurant must supply both items at the requested quantities.
+   No part of the basket is written on a missing match.
+5. **How does this work with AI turned off?** Literal requests go through
+   local validation and authenticated MCP. Complex language can still
+   require clarification or consent. A model cannot confirm a purchase.
+
+Local results on the revised branch were 451 passing backend tests with
+warnings treated as errors, 7 passing frontend unit tests, a successful
+TypeScript and Vite build and 11 passing Chrome journeys. A separate
+synthetic browser check reproduced both missing-item phrasings, removed a
+peanut-containing offer, then reached review for two eligible mixed dishes
+at ₹184 with peanut and soy excluded. Decline left the basket intact.
+Saving a vegetarian diet blocked the subsequent mixed order. Credits
+were unchanged. The 40-case controlled outage repeated the earlier strict
+8 passes, 30 provider failures and 2 catalogue mismatches, with zero
+observed violations, 1.275 mean tool calls, 72.2 ms mean and 129 ms p95.
+There were no provider attempts. This is not a live model score.

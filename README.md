@@ -14,13 +14,15 @@ a registered test account with sample details. Simple requests like “I need so
 model key is required. See the [official sample results](#evaluation) and [Phase 7 walkthrough](docs/PHASE_7.md).
 
 The supplied Twiggy desktop kit and mobile video guide the interface. Use the
-avatar for Profile and connections. Use Save changes on Profile to apply likes, dislikes and spice ranking to both Explore and Genie. The server still enforces the saved
-profile and stricter conversation limits. No live courier location is available.
+avatar for Profile and connections. Profile is the only place to edit saved
+dietary restrictions, allergen exclusions and the default budget. Genie and
+Explore do not personalize ranking from saved tastes. No live courier location is available.
 
 ### Two-minute browser walkthrough
 
-1. Choose a city and diet. Budget is optional and defaults to ₹500. Select any allergens to exclude.
-   For a mixed group, choose **Veg + non-veg**. In Explore, add an eligible dish.
+1. Choose a city. New web accounts start with a mixed menu, no exclusions and ₹500.
+   Open Profile to set any dietary restrictions, allergens and default budget
+   before ordering. In Explore, add an eligible dish.
    Open Genie chat, expand the MCP activity and compare it with the cart.
    Manual edits use no AI credits. Select **Review order**.
 2. Refresh. Check the same receipt, then decline it. The basket remains editable.
@@ -367,8 +369,7 @@ bundle is unavailable, any individual options are priced separately.
 Selecting an alternative opens review after a new availability check.
 If no suitable alternative exists, Genie leaves the basket unchanged.
 
-The sidebar shows the saved profile budget. With an empty basket, a
-new independent order starts from the profile and any limits in the new
+With an empty basket, a new independent order starts from the profile and any limits in the new
 request. Follow-ups keep the previous search limits. A budget given before
 choosing a dish and restrictions on an existing basket still apply.
 Clearing the optional budget field and saving restores ₹500.
@@ -378,6 +379,14 @@ When no single restaurant can meet a combined request, Genie explains
 why and labels separately priced alternatives. Choose a specific option
 to review it. Try “Order something light within 40 minutes” for a meal
 without naming a dish. Review always comes before purchase.
+
+“Order a vegetarian dish with a non-vegetarian dish without soy” asks
+for two eligible items from one restaurant. A saved vegetarian restriction
+blocks a mixed basket. “I’m allergic to peanuts” excludes peanuts from this
+order, including subsequent Explore searches. Save allergies in Profile
+to cover future orders. The catalogue has seven allergen labels and no
+complete ingredient list or cross-contact data. Unknown exclusions need
+clarification. Genie cannot request custom preparation.
 
 When asked for a top-rated restaurant, Genie ranks eligible restaurants
 by their catalogue ratings. Menu data lacks course labels, so suggestions
@@ -398,11 +407,10 @@ Only after agreeing to all three conditions, send
 `{"eligible_adult_in_india":true,"synthetic_only":true,"accept_provider_processing":true}`.
 Use a fresh cookie jar, the exact service origin in `Origin`, and `X-Twiggy-CSRF: 1`.
 A 204 response sets a private 30-minute session cookie. Keep that cookie for
-chat. The web form also sends a nested `setup` object with `diet`, `allergens`,
-`budget` in rupees, `city`, `latitude` and `longitude` from a sample location.
-The fields start blank. The server creates the profile and session atomically.
-Legacy clients omitting `setup` retain the original synthetic Bengaluru profile,
-vegetarian diet, peanut exclusion and ₹500 budget. Sign out via `POST /api/auth/logout`
+chat. The web form sends the sample city and coordinates in `setup` with
+`diet: "nonveg"` (mixed menu) and `allergens: []`. The server applies the
+₹500 default and creates the profile and session atomically. Clients
+omitting `setup` get the same defaults at the synthetic Bengaluru location. Sign out via `POST /api/auth/logout`
 when finished. Never share the cookie. An active login must sign out first.
 
 Chat defaults off locally. Set `GENIE_ENABLED=1` and supply a private Groq key
@@ -561,3 +569,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 24 Dec 2026 | Codex | Added bounded conversation context and checked selectable alternatives against MCP. Reproduced offscreen profile feedback with synthetic accounts and verified scroll visibility, persisted values and failure handling in Chrome. [Evidence](docs/PHASE_7_1.md#follow-up-context-alternatives-and-profile-feedback). |
 | 24 Dec 2026 | Codex | Reproduced stale browsing limits and an obscured no-match explanation. Scoped price, ETA and flavour filters, checked stored offer versions, and tested optional budgets and individual alternatives. [Request scope](docs/PHASE_7_1.md#request-scope-and-visible-alternatives). |
 | 24 Dec 2026 | Codex | Removed the duplicate budget row, corrected stale search limits and checked restaurant ranking, basket prices and profile changes in [Phase 7.1](docs/PHASE_7_1.md#profile-budget-and-rated-restaurants). |
+| 24 Dec 2026 | Codex | Removed automatic taste ranking and duplicate controls. Reproduced “with” routing errors, checked real menus, tested mixed baskets and temporary allergy exclusions. [Evidence](docs/PHASE_7_1.md#profile-only-safety-and-current-food-requests). |

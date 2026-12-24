@@ -248,7 +248,7 @@ The README specifies preparation plus travel. The centroid, 20 km/h speed, paral
 3. Evaluate diet, Jain status, allergens, requested dish, price, quantity, spice, dish rating and ETA **on the same dish**.
 4. Reject any candidate whose proposed basket breaks the current limits. Account for the removed line when pricing a replacement.
 5. Group surviving dishes by restaurant. Return matching dish IDs and the price and ETA belonging to each match.
-6. Rank only eligible matches. Prefer explicit user preferences, then rating, shorter ETA and lower total. Break ties with stable IDs. Keep prior-order preferences subordinate to current limits.
+6. Rank only eligible matches. Use the current request and eligible catalogue results. Honour requested restaurant ranking and keep tie-breaking deterministic. Read previous deliveries only when the owner explicitly asks for their usual.
 7. If there is no match, explain the conflict and propose a safe change. Obtain consent before widening a spending or time limit.
 
 “Under ₹300” is strict. “Up to ₹300” is inclusive. Model strict money limits in integer paise. For the example search, “spicy” means spice level 4 or 5 and “in 30 minutes” means ETA at most 30 minutes. These mappings are product choices.
@@ -721,13 +721,21 @@ Represent loading, no matches, declined approval, expired preview, connection lo
 | Images | Supplied animated chef, representative food photography for matching families and a neutral fallback |
 | Icons | Lucide outlines, supplied bowl mark and labelled controls |
 
-Browser users choose diet and location. Leaving the optional budget blank uses ₹500. Zero remains binding. The four evaluator fields remain mandatory.
-Demo setup extends the original consent request with optional typed profile fields.
-Phase 7.1 adds one private JSONB field (users.taste, Alembic 0005). Likes,
-dislikes and spice stay in the form until saved. Saving through
-the owner-scoped profile route persists them for Explore and Genie. They never
-go to the model. Profile version changes still invalidate previews. All
-commerce decisions remain on the server.
+Browser users choose a delivery location at signup or demo entry. The initial
+mixed menu excludes nothing by default. Profile alone exposes saved diet,
+allergens and budget. A blank budget uses ₹500 and zero remains binding.
+The four evaluator fields remain mandatory. Profile changes still invalidate
+affected previews. Existing private taste data from migration 0005 remains
+compatible with the prior API. Neither Genie nor Explore uses it for ranking.
+
+Interpret explicit “with” requests as item lines or verifiable ingredient
+qualifiers. Bind recognized exclusions before searching. Unknown allergy
+labels pause discovery until clarified. A mixed order can have different
+diet labels on individual items only within the saved and current safety
+constraints. Keep exclusions on the order, including manual edits. No
+chat action writes a profile. A successful purchase ends the order scope.
+Only the MCP cart tool writes the complete combination for Genie, followed
+by a preview and the usual approval stages.
 
 ### Scope order
 
