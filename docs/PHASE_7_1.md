@@ -918,3 +918,5 @@ The first readiness fix passed locally but the slower CI container still missed 
 ### Personal cooldown removal
 
 business_logic/inference.py retains provider quotas, duplicate detection and the judge reserve. The personal minute counter and session timer were removed. The session endpoint now reports no next eligibility time. Workspace and main no longer render or schedule a countdown. General route abuse protection, network failure recovery and purchase expiry remain. Controlled tests allow back-to-back interpretation, then exhaust shared capacity. The first fixture incorrectly assumed an empty usage table and a single provider. Tests now account for prior usage and both fallback providers.
+
+The first direct key handler still missed the decline request on CI. Capture Escape while the modal is open and keep a pending refusal bound to its decision ID until the refresh finishes. Only a refusal can wait this way. Approval is never queued. Three local repeats passed.

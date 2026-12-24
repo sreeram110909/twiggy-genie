@@ -102,10 +102,25 @@ function Decision({ g }: { g: Genie }) {
     preview = t.preview;
   const high = t.state === "AWAITING_HIGH_VALUE_APPROVAL";
   const dialog = useRef<HTMLDialogElement>(null);
+  const [declining, declineReview] = useState<string>();
   useEffect(() => {
-    // Escape must work as soon as the modal opens, even on a slow post-turn refresh.
-    if (g.review && !g.busy && dialog.current && !dialog.current.open)
-      dialog.current.showModal();
+    const modal = dialog.current;
+    if (!modal || !g.review || !id) return;
+    if (declining === id && !g.busy) {
+      declineReview(undefined);
+      act("decline", "No, go back");
+      return;
+    }
+    // A refresh may temporarily disable the focused control. Only the open
+    // receipt can receive Escape, and a different receipt cannot inherit it.
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape" || !modal?.open) return;
+      event.preventDefault();
+      if (!event.repeat && id) declineReview(id);
+    }
+    document.addEventListener("keydown", escape, true);
+    if (!g.busy && !modal.open) modal.showModal();
+    return () => document.removeEventListener("keydown", escape, true);
   });
   const [, tick] = useState(0);
   useEffect(() => {
@@ -239,14 +254,9 @@ function Decision({ g }: { g: Genie }) {
         className="review"
         aria-labelledby="review-title"
         ref={dialog}
-        onKeyDown={(e) => {
-          if (e.key !== "Escape") return;
-          e.preventDefault(); // Suppress the browser's second, native cancel event.
-          if (!e.repeat && !g.busy) act("decline", "No, go back");
-        }}
         onCancel={(e) => {
           e.preventDefault();
-          if (!g.busy) act("decline", "No, go back");
+          declineReview(id);
         }}
       >
         <section className={"stack approval " + (high ? "warning" : "")}>
