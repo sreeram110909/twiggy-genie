@@ -1,0 +1,137 @@
+{
+  "revision": "d72e952a73902e78a7a9fd370310d62faa10324b",
+  "profile": {
+    "diet": "veg",
+    "city": "Bengaluru",
+    "budget": 900,
+    "allergens": []
+  },
+  "inputs": [
+    "Could I see a pair of medu vadas for less than ₹750?",
+    "mujhe do idli sambar dikhao, 700 se zyada nahi",
+    "Is there lemon rice without peanuts for lunch?",
+    "masala dosa dikhao, bina doodh ke, under 450",
+    "I'd like to browse mild South Indian dishes below 500",
+    "do plate medu vada chahiye, 720 ke andar",
+    "Could I see some light food for less than 380?",
+    "mujhe lemon rice dikhao, moongfali mat daalna"
+  ],
+  "results": [
+    {
+      "index": 5,
+      "sent": "2026-12-24T11:29:48.109077+00:00",
+      "http": 200,
+      "remaining": 86,
+      "ms": 940,
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 818,
+          "output": 67,
+          "result": "ok",
+          "ms": 853
+        }
+      ],
+      "state": "AWAITING_SELECTION",
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "response": "1. 1 × Medu Vada (D0007) from Chaat Hub 1, basket ₹286.00, 47 min, spice 2/5, allergens none listed\n2. 1 × Medu Vada (D0006) from Chaat Hub 1, basket ₹343.00, 45 min, spice 2/5, allergens none listed\n",
+      "quantity": 1,
+      "limits": {
+        "max_total": "720",
+        "strict_total": true
+      },
+      "choices": [
+        "D0007",
+        "D0006",
+        "D0017"
+      ],
+      "orders": 0
+    },
+    {
+      "index": 6,
+      "sent": "2026-12-24T11:30:04.970028+00:00",
+      "http": 200,
+      "remaining": 85,
+      "ms": 1098,
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 816,
+          "output": 72,
+          "result": "ok",
+          "ms": 989
+        }
+      ],
+      "state": "AWAITING_SELECTION",
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "response": "1. 1 × Idli Sambar (Combo) (D0011) from Chaat Hub 1, basket ₹343.00, 52 min, spice 2/5, allergens none listed\n2. 1 × Rava Upma (D0003) from Chaat Hub 1, basket ₹343.00, 37 min, spice 1/5, allergens gl",
+      "quantity": 1,
+      "limits": {
+        "max_total": "380",
+        "strict_total": true
+      },
+      "choices": [
+        "D0011",
+        "D0003",
+        "D0013"
+      ],
+      "orders": 0
+    },
+    {
+      "index": 7,
+      "sent": "2026-12-24T11:30:22.115064+00:00",
+      "http": 400,
+      "remaining": 83,
+      "ms": 853,
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "result": "rejected",
+          "stage": "http",
+          "status": 400,
+          "code": "json_validate_failed",
+          "failed_generation": true,
+          "ms": 674
+        }
+      ],
+      "state": "IDLE",
+      "tools": [
+        "view_cart",
+        "search_restaurants"
+      ],
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "response": "AI unavailable. I checked the menu only. I couldn’t find either item in Bengaluru within ₹900.00. Nothing was added. Try a different dish in Explore.",
+      "quantity": null,
+      "limits": {
+        "exclude_allergens": [
+          "peanut"
+        ]
+      },
+      "choices": [],
+      "orders": 0
+    }
+  ]
+}

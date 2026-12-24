@@ -1,0 +1,37 @@
+{
+  "revision": "d72e952a73902e78a7a9fd370310d62faa10324b",
+  "profile": {
+    "diet": "veg",
+    "city": "Bengaluru",
+    "budget": 900,
+    "allergens": []
+  },
+  "inputs": [
+    "Could I see a pair of medu vadas for less than ₹750?",
+    "mujhe do idli sambar dikhao, 700 se zyada nahi",
+    "Is there lemon rice without peanuts for lunch?",
+    "masala dosa dikhao, bina doodh ke, under 450",
+    "I'd like to browse mild South Indian dishes below 500",
+    "do plate medu vada chahiye, 720 ke andar",
+    "Could I see some light food for less than 380?",
+    "mujhe lemon rice dikhao, moongfali mat daalna"
+  ],
+  "results": [
+    {
+      "index": 5,
+      "ms": 160,
+      "usage": [],
+      "state": "AWAITING_CLARIFICATION",
+      "tools": [],
+      "statuses": [],
+      "response": "Live language limit reached. Try a dish name, type “cart” or order in Explore without credits.",
+      "quantity": null,
+      "limits": {
+        "max_total": "720",
+        "strict_total": true
+      },
+      "choices": [],
+      "orders": 0
+    }
+  ]
+}
