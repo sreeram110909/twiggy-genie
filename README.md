@@ -233,7 +233,7 @@ uses the non-Secure `twiggy_session` cookie.
 | `POST /api/auth/logout` | 204 revokes the current web session and clears the cookie. Personal tokens stay independent until revoked or expired. |
 
 Usernames use 3–64 letters from A–Z or a–z, digits, dots, underscores or
-hyphens and are stored lowercase. Passwords require 15–128 characters.
+hyphens and are stored lowercase. Passwords require 8–128 characters. Use a longer, unique passphrase when possible.
 A saved address looks like the following fictional example.
 
 ```json
@@ -571,3 +571,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 24 Dec 2026 | Codex | Removed the duplicate budget row, corrected stale search limits and checked restaurant ranking, basket prices and profile changes in [Phase 7.1](docs/PHASE_7_1.md#profile-budget-and-rated-restaurants). |
 | 24 Dec 2026 | Codex | Removed automatic taste ranking and duplicate controls. Reproduced “with” routing errors, checked real menus, tested mixed baskets and temporary allergy exclusions. [Evidence](docs/PHASE_7_1.md#profile-only-safety-and-current-food-requests). |
 | 24 Dec 2026 | Codex | Tested 50 Chrome scenarios and 16 additional metered Groq calls. Checked food clauses, quantities, exclusions and review recovery. See [case-level evidence](docs/PHASE_7_1_CHROME.md). |
+| 24 Dec 2026 | Codex | Reduced the minimum password length to eight across the form and API. Tested rejection at seven and registration and sign-in at eight. |

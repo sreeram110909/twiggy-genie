@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 async function account(page: Page, useDefaults = false) {
   await page.goto("/signup");
-  const password = randomUUID();
+  const password = randomUUID().slice(0, 8);
   await page.getByLabel("Username").fill("sample_" + randomUUID().slice(0, 10));
   await page.locator("[name=password]").fill(password);
   await page.locator("[name=confirm]").fill(password);

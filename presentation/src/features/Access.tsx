@@ -9,6 +9,8 @@ import { Location, addressData } from "./Preferences";
 const openMenu = { diet: "nonveg", allergens: [] };
 
 
+const minimumPasswordLength = 8;
+
 function Password({ confirm = false }) {
   const [show, toggle] = useState(false);
   return (
@@ -18,7 +20,7 @@ function Password({ confirm = false }) {
         <input
           required
           type={show ? "text" : "password"}
-          minLength={15}
+          minLength={minimumPasswordLength}
           maxLength={128}
           name={confirm ? "confirm" : "password"}
           autoComplete={confirm ? "new-password" : "off"}
@@ -244,7 +246,7 @@ export function Access({
                 <Password />
                 {signup && (
                   <>
-                    <small>Use at least 15 characters.</small>
+                    <small>Use at least {minimumPasswordLength} characters.</small>
                     <Password confirm />
                   </>
                 )}

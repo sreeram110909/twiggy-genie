@@ -42,6 +42,14 @@ async def register(http, diet="veg"):
     return form, result
 
 
+async def test_minimum_password_signup_and_login(http):
+    http.headers.update(HEADERS)
+    credentials = {**account(), "password": secrets.token_hex(4)}
+    form = {**credentials, **PREFS, "address": ADDRESS}
+    assert (await http.post(AUTH + "signup", json=form)).status_code == 201
+    assert (await http.post(AUTH + "login", json=credentials)).status_code == 204
+
+
 async def call(http, token):
     return await http.post(
         "/mcp",
@@ -100,7 +108,7 @@ async def test_web_boundaries(http, caplog):
         assert (await http.post(AUTH + "signup", json=form, headers=headers)).status_code == 403
     http.headers.update(HEADERS)
     for fields in [
-        dict(password="short"),
+        dict(password=secrets.token_hex(4)[:7]),
         dict(diet="invalid"),
         dict(budget=-1),
         dict(budget=True),
