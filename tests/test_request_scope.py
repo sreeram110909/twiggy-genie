@@ -439,3 +439,31 @@ async def test_negative_spice_never_becomes_a_minimum(chat, app):
     app.state.providers.interpret = interpret
     result = await chat.send("Mujhe halka khana chahiye, spicy mat dena")
     assert result["options"] and all(d["spice_level"] <= 2 for d in result["options"])
+
+
+@pytest.mark.parametrize("intent,query", [("clarify", None), ("add", "invented snack")])
+async def test_unverified_category_only_offers_read_only_alternatives(chat, app, intent, query):
+    from intelligence.resolver import simple
+
+    async def interpret(*args):
+        return simple(intent, query)
+
+    app.state.providers.interpret = interpret
+    view = await chat.send("Can you bring something spicy to eat within 650?")
+    assert view["alternatives"] and view["options"]
+    assert all(d["spice_level"] >= 4 and Decimal(d["basket_total"]) <= 650 for d in view["options"])
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert not (await chat.send("yes"))["preview"]
+    assert "add_to_cart" not in chat.tools()
+
+
+async def test_trailing_hinglish_limit_is_not_a_second_dish(chat, app):
+    from intelligence.resolver import simple
+
+    async def interpret(*args):
+        return simple("search", preference="spicy")
+
+    app.state.providers.interpret = interpret
+    result = await chat.send("Mujhe kuch spicy khana chahiye, 450 ke andar dikhao")
+    assert result["options"] and not result["preview"]
+    assert all(d["spice_level"] >= 4 and Decimal(d["basket_total"]) < 450 for d in result["options"])

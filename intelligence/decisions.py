@@ -660,7 +660,7 @@ def discovered(t, data):
                 family = suggested
         if 3 <= len(family) <= 60 and family != t.query and all(w.isalpha() for w in family.split()):
             return search(t, dict(p, query=family, family=family))
-    if t.recovery or (t.delegated and t.query):
+    if (t.recovery or t.delegated) and t.query:
         cuisines = {r["restaurant_id"]: r["cuisine"].casefold() for r in data.get("restaurants", [])}
         stem = t.args["query"]
         word = re.compile(rf"\b{re.escape(stem)}s?\b")
@@ -706,7 +706,8 @@ def discovered(t, data):
         return
     if t.auto and p["operation"] == "add" and (t.delegated or len(choices) == 1 or not t.query):
         return edit(t, p, choices[0]["dish_id"])
-    offer(t, choices[:1] if p["operation"] in {"replace", "switch"} else choices[:3], p, t.prefix)
+    offer(t, choices[:1] if p["operation"] in {"replace", "switch"} else choices[:3],
+          p, t.prefix, alternatives=t.recovery and not t.query)
 
 
 def handle(t, name, data):

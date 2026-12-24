@@ -207,6 +207,8 @@ def combined_order(text):
     terms = []
     for part in parts:
         # Comma-separated restrictions describe the order, not extra dishes.
+        if re.fullmatch(rf"{AMOUNT} (?:ke andar|tak)(?: dikhao| chahiye)?", part):
+            continue
         if re.match(r"^(?:no |without |exclude |avoid |allergic |i am |i'm |bina )", part):
             continue
         if re.fullmatch(r"(?:veg(?:etarian)?|non[ -]?veg(?:etarian)?|jain|eggetarian)", part):

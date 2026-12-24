@@ -286,6 +286,21 @@ def resolve(state: Flow):
         return state
     if t.problem or not i:
         return state
+    # An ungrounded model query never authorizes an edit. When a customer
+    # explicitly asks for a category, we can still show labelled options.
+    ungrounded = isinstance(i.query, str) and (
+        not i.query.strip() or i.query.strip().casefold() not in t.text or "_" in i.query
+    )
+    if (
+        (i.intent == "clarify" or (ungrounded and i.intent in {"search", "add"}))
+        and not (t.thread.confirmation or m.proposal or i.reference or t.followup)
+        and re.search(r"\b(?:something|anything|meal|khana|kuch|food)\b", t.text)
+        and re.search(r"\b(?:light|mild|spicy|sweet|meetha|dessert|meal|khana|hearty|filling)\b", t.text)
+        and not re.search(r"\b(?:with|or|instead|except|swap|replace|remove|confirm|cancel)\b", t.text)
+    ):
+        t.intent = i = simple("search")
+        t.prefix = "I could only verify the general request. Choose a dish to review it."
+        t.recovery = True
     m.language = i.language
     if re.search(r"\b(?:ke andar|chahiye|kar do|nahi|kam spicy)\b", t.text):
         m.language = "hi"
