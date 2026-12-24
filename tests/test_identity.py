@@ -368,3 +368,12 @@ async def test_private_taste_persists_and_clears(http):
     assert (await http.get("/api/profile")).json()["taste"] == taste
     assert (await http.patch("/api/profile", json={"taste": empty})).status_code == 200
     assert (await http.get("/api/profile")).json()["taste"] == empty
+
+
+async def test_signup_budget_optional_with_documented_default(http):
+    http.headers.update(HEADERS)
+    credentials = account()
+    form = dict(**credentials, address=ADDRESS, diet="veg", allergens=[])
+    assert (await http.post(AUTH + "signup", json=form)).status_code == 201
+    assert (await http.post(AUTH + "login", json=credentials)).status_code == 204
+    assert (await http.get("/api/profile")).json()["budget"] == "500"

@@ -48,7 +48,7 @@ export function prefData(form: FormData) {
   return {
     diet: form.get("diet"),
     allergens: form.getAll("allergens"),
-    budget: amount(String(form.get("budget"))),
+    budget: amount(String(form.get("budget") || "500")),
   };
 }
 export function Location({
@@ -180,18 +180,18 @@ export function PreferencesFields({ profile, disabled }: { profile?: Preferences
         Check listed allergens. Cross-contact information is unavailable.
       </small>
       <label>
-        Whole cart budget (₹)
+        Whole cart budget (₹) · Optional
         <input
           type="number"
           min="0"
           step=".01"
           name="budget"
           disabled={disabled}
-          placeholder="Enter amount"
+          placeholder="Default ₹500"
           inputMode="decimal"
           defaultValue={profile?.budget ?? ""}
-          required
         />
+        <small>Leave blank to use ₹500. A lower order limit still applies.</small>
       </label>
     </>
   );

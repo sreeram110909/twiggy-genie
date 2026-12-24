@@ -88,13 +88,14 @@ class Input(BaseModel):
 class Preferences(Input):
     diet: Diet
     allergens: Allergies
-    budget: Rupees
+    budget: Rupees = Decimal("500")
 
     def stored(self):
         return dict(diet=self.diet, allergens=self.allergens, budget_paise=int(self.budget * 100))
 
 
 class Evaluation(Preferences):
+    budget: Rupees = Field(...)
     city: City
 
 
