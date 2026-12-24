@@ -136,6 +136,13 @@ def strip_bound_exclusion(text):
     return re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|within|up to|at most) |$)", "", text)
 
 
+# Restaurant ranking modifies discovery, never the dish name or purchase authority.
+RATED_RESTAURANT = re.compile(
+    r"\s+from (?:a |the )?(?:highest|top|best)[ -]rated (?:restaurant|place|outlet)"
+    r"(?: (?:that |which )?(?:can deliver|delivers|delivering))?(?=$|[ ,])"
+)
+
+
 def combined_order(text):
     """Keep conjunctions intact until every requested item has been checked."""
     body, _ = order_body(text)
@@ -479,7 +486,8 @@ def candidates(result, filters, query=None, *, alternative_for=None, category=No
             ):
                 continue
             choices.append(
-                dict(d, restaurant_id=restaurant["restaurant_id"], restaurant=restaurant["name"])
+                dict(d, restaurant_id=restaurant["restaurant_id"], restaurant=restaurant["name"],
+                     restaurant_rating=restaurant["rating"])
             )
     if category == "dessert":
         choices = [d for d in choices if sweet(d["name"])]

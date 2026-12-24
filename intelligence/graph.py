@@ -19,6 +19,7 @@ from .resolver import (
     BUDGET_QUESTION,
     DISH,
     NUT_QUESTION,
+    RATED_RESTAURANT,
     checkout_request,
     clean,
     combined_order,
@@ -67,6 +68,7 @@ class Turn:
     skip_offers: set[str] = field(default_factory=set)
     individual_offers: list[dict] = field(default_factory=list)
     delegated: bool = False
+    by_rating: bool = False
     requested_foods: tuple[str, ...] = ()
     additions: tuple[FoodLine, ...] = ()
     prefix: str = ""
@@ -124,6 +126,8 @@ async def understand(state: Flow):
             t.m.question = "budget"
             t.text = "at most " + t.text
         t.delta, t.problem = constraints(t.text)
+        t.text, ranking = RATED_RESTAURANT.subn("", t.text)
+        t.by_rating = bool(ranking)
         t.requested_foods = combined_order(t.text)
         if not t.problem and re.search(r"\b(?:order|add|get|bring)\b", t.text) and re.search(
             r"\b(?:if|unless|either|or)\b", t.text
@@ -135,7 +139,7 @@ async def understand(state: Flow):
             # Without consent, preserve local availability checks. A provider may
             # interpret the whole request once but cannot authorize checkout.
             t.intent = None
-            if t.provider is None or set(t.requested_foods) <= {"spicy", "sweet", "dessert"}:
+            if t.provider is None or all(router.course(term) for term in t.requested_foods):
                 t.intent = simple("search")
                 t.additions = food_lines(t.requested_foods)
         elif not t.intent:
@@ -270,6 +274,7 @@ def resolve(state: Flow):
                 return state
             if i.reference == "alternatives":
                 t.skip_offers = {d["dish_id"] for d in m.options}
+            t.by_rating = m.last_search.by_rating
             if m.last_search.foods:
                 t.requested_foods = tuple(m.last_search.foods)
                 return state

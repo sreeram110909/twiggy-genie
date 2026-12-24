@@ -8,7 +8,7 @@ from business_logic.recommendations import sweet
 
 from .prompts import sanitized
 from .schemas import SearchContext
-from .resolver import BUDGET_QUESTION, candidates, clean, light, target, tighten
+from .resolver import BUDGET_QUESTION, candidates, clean, light, order_body, target, tighten
 from .responses import describe, reason, receipt
 
 YES = {"yes", "yes please", "confirm", "place this order", "confirm this amount", "haan", "haan ji"}
@@ -343,7 +343,16 @@ def with_cart(t, data):
     )
     if fresh:
         if not items:
+            # A new, self-contained order ends browsing. Refinements and
+            # requests to add to a selection keep the existing bounds.
+            last_action = t.thread.messages[-2].get("action") if len(t.thread.messages) >= 2 else None
+            browsing = m.last_search or last_action == "search"
+            new_order = browsing and order_body(t.text)[0] and not re.search(
+                r"\b(?:add|also|more|same as|instead|previous|that one)\b", t.text
+            )
             for key in ("max_total", "strict_total", "max_eta_minutes"):
+                if new_order and not t.followup:
+                    m.limits.pop(key, None)
                 if key in t.delta:
                     m.limits[key] = t.delta[key]
         # A prior replacement price or spice filter is not a purchase restriction.
@@ -373,6 +382,7 @@ def with_cart(t, data):
         return
     if action == "limits" and m.last_search and not items and not t.revise:
         prior = m.last_search
+        t.by_rating = prior.by_rating
         if prior.foods:
             t.requested_foods = tuple(prior.foods)
             return search(t, dict(operation="add", quantity=1))
@@ -455,6 +465,16 @@ def with_cart(t, data):
     )
 
 
+def course(term):
+    """Use the same meal and dessert categories as a single-dish search."""
+    if re.fullmatch(r"mains?|main courses?|meals?", term):
+        return "main course"
+    if re.fullmatch(r"sweets?|desserts?", term):
+        return "dessert"
+    if term in {"spicy", "light", "mild"}:
+        return term
+
+
 def combined_menu(t, data, choices):
     """Find a complete single-restaurant basket. Only MCP can quote and commit it."""
     clear(t)
@@ -467,7 +487,7 @@ def combined_menu(t, data, choices):
     menus = {}
     for dish in choices:
         menus.setdefault(dish["restaurant_id"], []).append(dish)
-    terms = t.requested_foods[:8]
+    terms = [course(term) or term for term in t.requested_foods[:8]]
     patterns = [re.compile(rf"\b{re.escape(term.removesuffix('s'))}s?\b", re.I) for term in terms]
     found = {}
     best = None
@@ -480,7 +500,9 @@ def combined_menu(t, data, choices):
                 matches = [d for d in menu if d["spice_level"] <= 2 and not sweet(d["name"])]
             elif terms[index] == "light":
                 matches = [d for d in menu if light(d["name"])]
-            elif terms[index] in {"sweet", "dessert"}:
+            elif terms[index] == "main course":
+                matches = [d for d in menu if not sweet(d["name"])]
+            elif terms[index] == "dessert":
                 matches = [d for d in menu if sweet(d["name"])]
             else:
                 matches = [d for d in menu if pattern.search(d["name"])]
@@ -497,8 +519,16 @@ def combined_menu(t, data, choices):
             continue
         cost = sum(Decimal(d["unit_price"]) * line.quantity
                    for d, line in zip(selected, t.additions, strict=True))
-        if best is None or cost < best[0]:
-            best = cost, selected
+        # Price the entire combination before ranking. MCP still rechecks
+        # the exact basket, including its version, on the atomic write.
+        total = Decimal(t.cart["total"]) + cost
+        policy = data["limits"]
+        cap = Decimal(policy["max_total"])
+        over = total > cap or (total == cap and policy["strict_total"])
+        rating = Decimal(selected[0]["restaurant_rating"]) if t.by_rating and not over else 0
+        rank = (over, -rating, cost)
+        if best is None or rank < best[0]:
+            best = rank, selected
     if best:
         t.individual_offers = best[1][:3]
         first, *others = best[1]
@@ -507,7 +537,7 @@ def combined_menu(t, data, choices):
         args["additional_quantities"] = [line.quantity for line in t.additions[1:]]
         return name, args
     detail = "the full combination"
-    descriptions = {"spicy": "a spicy dish", "sweet": "a dessert", "dessert": "a dessert"}
+    descriptions = {"spicy": "a spicy dish", "main course": "a main course", "dessert": "a dessert"}
     if len(terms) == 2 and all(term in descriptions for term in terms):
         detail = "both " + " and ".join(descriptions[term] for term in terms)
     limits = data.get("limits") or t.m.limits
@@ -520,6 +550,10 @@ def combined_menu(t, data, choices):
     # MCP priced these as single additions. Never present them as a combined quote.
     unique = {d["dish_id"]: d for d in found.values()}
     if unique:
+        if "main course" in terms:
+            explanation += " Menus don’t label mains, so I used savoury dishes as suggestions."
+        if t.by_rating:
+            explanation += " I ranked individual choices by restaurant rating."
         offer(t, list(unique.values())[:3], dict(operation="add", quantity=1),
               explanation + " These are separate one-portion alternatives, not a bundle.",
               alternatives=True)
@@ -559,10 +593,10 @@ def discovered(t, data):
             sanitized(food) == food and len(food) <= 60 and not any(c.isdigit() for c in food)
             for food in t.requested_foods
         )):
-            t.m.last_search = SearchContext(foods=list(t.requested_foods), query=None, category=None, quantity=1)
+            t.m.last_search = SearchContext(by_rating=t.by_rating, foods=list(t.requested_foods), query=None, category=None, quantity=1)
         elif not t.requested_foods and (term or p.get("category") or t.m.filters):
             if not term or (sanitized(term) == term and not any(c.isdigit() for c in term)):
-                t.m.last_search = SearchContext(query=term, category=p.get("category"), quantity=p["quantity"])
+                t.m.last_search = SearchContext(by_rating=t.by_rating, query=term, category=p.get("category"), quantity=p["quantity"])
     choices = candidates(
         data,
         t.m.filters,
@@ -571,8 +605,10 @@ def discovered(t, data):
         category=p.get("category"),
         fast=p.get("fast"),
         taste=t.taste,
-        limit=None if t.requested_foods or p.get("family") or t.skip_offers else 5,
+        limit=None if t.by_rating or t.requested_foods or p.get("family") or t.skip_offers else 5,
     )
+    if t.by_rating:
+        choices.sort(key=lambda dish: -Decimal(dish["restaurant_rating"]))
     if t.skip_offers:
         choices = [d for d in choices if d["dish_id"] not in t.skip_offers]
     if t.requested_foods:

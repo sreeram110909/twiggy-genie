@@ -139,3 +139,61 @@ async def test_delivery_clause_not_counted_as_an_extra_dish(chat):
     assert len(cart["items"]) == 2 and all(i["quantity"] == 2 for i in cart["items"])
     assert cart["eta_minutes"] <= 60 and Decimal(cart["total"]) < 1500
     assert chat.tools().count("add_to_cart") == 1 and "place_order" not in chat.tools()
+
+
+@pytest.mark.parametrize("consent", [False, True])
+async def test_profile_change_then_ranked_courses(chat, consent):
+    from business_logic.recommendations import sweet
+
+    await chat.send("something spicy under 800", ai_consent=False)
+    await chat.http.patch("/api/profile", json=dict(budget=5000, diet="nonveg", allergens=[]))
+    view = (await chat.http.get("/api/chat")).json()
+    assert Decimal(view["effective_limits"]["max_total"]) == 5000
+    result = await chat.send(
+        "Get me a main course and dessert from the highest-rated restaurant that can deliver within 35 minutes.",
+        ai_consent=consent,
+    )
+    assert result["limits"] == {"max_eta_minutes": 35}
+    assert not result["filters"] and result["alternatives"]
+    assert "main course" in result["offer_notice"] and "dessert" in result["offer_notice"]
+    assert "800" not in result["offer_notice"]
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert not result["preview"] and not result["order_id"]
+    assert {sweet(o["name"]) for o in result["options"]} == {False, True}
+    groups = (await chat.http.post("/api/restaurants/search", json={"max_eta_minutes": 35})).json()["restaurants"]
+    ratings = {r["restaurant_id"]: Decimal(r["rating"]) for r in groups}
+    for option in result["options"]:
+        available = [r for r in groups if any(sweet(d["name"]) == sweet(option["name"]) for d in r["dishes"])]
+        assert option["basket_eta_minutes"] <= 35
+        assert ratings[option["restaurant_id"]] == max(Decimal(r["rating"]) for r in available)
+
+
+async def test_independent_order_does_not_inherit_browsing_cap(chat):
+    await chat.send("show me two idli sambar below 800", ai_consent=False)
+    result = await chat.send("Bring me a meal and a dessert within 45 minutes", ai_consent=False)
+    assert "max_total" not in result["limits"]
+    assert result["alternatives"]
+
+
+async def test_ranked_named_bundle_uses_best_eligible_restaurant(chat):
+    result = await chat.send("Order idli sambar and medu vada from a top rated restaurant under 1400", ai_consent=False)
+    assert result["preview"], result["messages"][-1]
+    cart = result["preview"]["cart"]
+    assert len(cart["items"]) == 2 and not result["order_id"]
+    groups = (await chat.http.post("/api/restaurants/search", json={})).json()["restaurants"]
+    possible = [r for r in groups if all(any(term in d["name"].lower() for d in r["dishes"])
+                                         for term in ("idli sambar", "medu vada"))]
+    assert Decimal(cart["restaurant"]["rating"]) == max(Decimal(r["rating"]) for r in possible)
+
+
+async def test_budget_set_before_first_order_is_not_old_browsing(chat):
+    await chat.send("under 1", ai_consent=False)
+    result = await chat.send("order something light", ai_consent=False)
+    assert result["limits"]["max_total"] == "1" and not result["preview"]
+
+
+async def test_ranked_bundle_skips_over_budget_restaurant(chat):
+    result = await chat.send("Get me idli sambar and medu vada from the best-rated place under 570", ai_consent=False)
+    assert result["preview"] and not result["order_id"]
+    assert Decimal(result["preview"]["cart"]["total"]) < 570
+    assert chat.tools().count("add_to_cart") == 1
