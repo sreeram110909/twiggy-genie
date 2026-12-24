@@ -343,3 +343,16 @@ test("explicit restrictions apply to Genie and Explore without changing Profile"
   await page.getByLabel("Decline and close").click();
   await expect(page.locator(".message").last()).toContainText("Confirmation declined.");
 });
+
+test("review accepts Escape on first display after a slow refresh", async ({ page }) => {
+  await account(page, true);
+  await page.locator("#composer").fill("add D0001");
+  await page.route("**/api/profile", async route => {
+    await new Promise(resolve => setTimeout(resolve, 1200));
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "Send", exact: true }).click();
+  await page.locator("dialog.review[open]").waitFor();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".message").last()).toContainText("Confirmation declined.");
+});

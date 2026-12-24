@@ -103,7 +103,8 @@ function Decision({ g }: { g: Genie }) {
   const high = t.state === "AWAITING_HIGH_VALUE_APPROVAL";
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (g.review && dialog.current && !dialog.current.open)
+    // Escape must work as soon as the modal opens, even on a slow post-turn refresh.
+    if (g.review && !g.busy && dialog.current && !dialog.current.open)
       dialog.current.showModal();
   });
   const [, tick] = useState(0);

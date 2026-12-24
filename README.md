@@ -574,3 +574,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 24 Dec 2026 | Codex | Reduced the minimum password length to eight across the form and API. Tested rejection at seven and registration and sign-in at eight. |
 | 24 Dec 2026 | Codex | Removed the four-turn daily cap and AI credit counters for registered and demo users. Verified fifth-turn admission with controlled provider responses and retained shared free capacity and cooldown checks. |
 | 24 Dec 2026 | Codex | Reproduced a phantom third item in live Chrome, fixed list and category parsing and added restaurant pairing regressions in tests/test_request_scope.py. |
+| 24 Dec 2026 | Codex | Reproduced missed Escape during refresh, gated modal opening on readiness and tested the delayed response in Chrome. |
