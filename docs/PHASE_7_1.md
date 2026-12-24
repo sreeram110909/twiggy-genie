@@ -630,3 +630,50 @@ both a recognized sweet and a spice level 4–5 dish. The correct response is
 a clear no-match with both limits, no selection questions and no partial
 addition. Focused tests passed for the reported wording with consent on
 and off and for a numeric answer after a genuine budget question.
+
+### Follow-up context, alternatives and profile feedback
+
+The model can refer to a prior search or request related food. The graph
+supplies a small summary from the signed-in conversation. The model never
+chooses the final price, authorizes a purchase or receives the transcript.
+The commerce tools recheck the chosen offer before review.
+
+    request → scoped context → interpretation → authenticated MCP search
+        → eligible choice → explicit selection → recheck → review
+
+A restaurant name could match even when none of its dishes matched. We
+now check eligible dish results before deciding whether to try a related
+search. A failed combination can show separate one-portion offers.
+No partial combination is added. These choices can cost another search.
+The catalogue can still have no credible substitute. A new explicit food
+search can replace earlier recommendations without consuming AI credit.
+
+In a local synthetic registered session, a missing combination returned
+separate ₹124 and ₹286 options. Asking for two idli sambar and then
+tightening the limit to under ₹700 kept two portions and returned totals
+of ₹686 and ₹572. Selection opened review. Decline left no order.
+Credits stayed unchanged. Provider interpretations in the context tests
+were controlled fixtures.
+
+The old live profile returned HTTP 200 and preserved changes after reload,
+including mixed diet, no excluded allergens and ₹5,000. At 1470×835 and
+390×835 the entire confirmation was outside the visible scroll area.
+Account.tsx now places status and errors beside the relevant save action,
+shows progress and clears stale feedback on edits. Preferences.tsx locks
+the submitted inputs during a save. The local browser showed 100% of the
+message at both sizes. An interrupted PATCH showed an error and kept the
+draft. A profile change does not silently relax a separate request limit.
+
+Local checks using the commands above passed 401 backend tests, all 15
+targeted scenarios (46 checks), 7 frontend unit tests, the build and 8
+Chrome journeys. The controlled 40-case outage run recorded 8 strict
+passes, 30 provider failures and 2 catalogue mismatches. The diagnostic
+count was 19 passes. Zero observed constraint violations, 1.275 mean tools,
+75.7 ms mean latency, 171 ms p95, zero provider calls and zero model cost.
+This is not a live inference score. The checkpoint remains 14/54 attempts
+with 22 reserved for judges. Resume at unseen index 5 after capacity checks.
+
+Walkthrough question — How do we know a profile saved? The API commits the
+change, the client refreshes server state, and browser tests reload and
+read the actual controls. Checking that a message exists alone missed the
+offscreen problem.

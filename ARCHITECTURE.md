@@ -337,6 +337,20 @@ Use typed Pydantic inputs and outputs with bounded quantities, valid IDs and exp
 
 A remote client can communicate only the constraints it sends. Document how to pass request limits and exclusions. Bind supplied constraints to the active cart or preview so an omitted field on a later call cannot silently remove them. Always apply server-known profile restrictions.
 
+### Phase 7.1 conversational search
+
+The existing conversation JSON can include an optional last search.
+It retains vocabulary-filtered food terms, the category and portion count
+for single searches. Multi-item context uses food terms for menu checks
+only. A consented interpretation receives bounded context including up to
+three option labels and eight preview item labels. Prices, restrictions,
+addresses, IDs, credentials and conversation transcripts are excluded from
+that summary. The model can refer to prior choices or suggest a related
+food term. Each suggestion is a read through authenticated MCP with current
+limits. Failed combinations can offer individual choices with one-portion
+pricing. Stale selections cannot authorize mutations. No schema migration
+or extra inference round trip is needed.
+
 ### Phase 7.1 multi-item extension
 
 The model can return a list of literal dish phrases and quantities in the
