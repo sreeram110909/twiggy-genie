@@ -96,3 +96,12 @@ async def test_over_budget_bundle_keeps_separate_choices_on_refinement(chat):
     assert chat.tools() == ["view_cart", "search_restaurants"]
     assert result["limits"]["max_total"] == "380"
     assert not (await chat.http.get("/api/chat")).json()["cart"]["items"]
+
+
+async def test_new_search_supersedes_alternatives_and_retains_limits(chat):
+    first = await chat.send("order medu vada and chocolate brownie below 750", ai_consent=False)
+    second = await chat.send("show two idli sambar", ai_consent=False)
+    assert second["limits"] == first["limits"] and second["quantity"] == 2
+    assert second["options"] and all("Idli Sambar" in d["name"] for d in second["options"])
+    stale = await chat.send(action="select", option=1, decision_id=first["decision_id"])
+    assert not chat.tools() and not stale["preview"]

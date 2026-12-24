@@ -193,7 +193,10 @@ async def understand(state: Flow):
     if not t.intent and not t.problem:
         if t.provider is None:
             # Without consent, a literal food request can still return read-only choices.
-            if not (t.thread.confirmation or t.m.question or t.m.proposal or t.m.unresolved_allergy):
+            # A new browse can supersede old recommendations, never a pending mutation.
+            browsing = t.m.options and (t.m.proposal or {}).get("operation") == "add"
+            if not (t.thread.confirmation or t.m.question or t.m.unresolved_allergy
+                    or (t.m.proposal and not browsing)):
                 t.intent = recovery_search(t.text)
                 if t.intent:
                     t.recovery = True
