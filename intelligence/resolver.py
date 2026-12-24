@@ -152,6 +152,7 @@ EXCLUSION_VERB = r"(?:(?:(?:i am|i'm) )?(?:also )?allergic to|without|with no|no
 
 def strip_bound_exclusion(text):
     """Only remove fully recognized clauses after recording their safety limits."""
+    text = re.sub(rf"[,.] +{KNOWN}[- ]free$", "", text)
     text = re.sub(rf",? {KNOWN} mat (?:daal|dal)(?:na|o)?$", "", text)
     text = re.sub(rf"^{EXCLUSION_VERB} {EXCLUSIONS}[,.] +", "", text)
     # A second sentence can contain another exclusion for the same meal.

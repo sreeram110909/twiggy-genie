@@ -295,7 +295,10 @@ def resolve(state: Flow):
         (i.intent == "clarify" or (ungrounded and i.intent in {"search", "add"}))
         and not (t.thread.confirmation or m.proposal or i.reference or t.followup)
         and re.search(r"\b(?:something|anything|meal|khana|kuch|food)\b", t.text)
-        and re.search(r"\b(?:light|mild|spicy|sweet|meetha|dessert|meal|khana|hearty|filling)\b", t.text)
+        and (
+            t.delta.get("diet") or t.delta.get("exclude_allergens")
+            or re.search(r"\b(?:light|mild|spicy|sweet|meetha|dessert|meal|khana|hearty|filling)\b", t.text)
+        )
         and not re.search(r"\b(?:with|or|instead|except|swap|replace|remove|confirm|cancel)\b", t.text)
     ):
         t.intent = i = simple("search")

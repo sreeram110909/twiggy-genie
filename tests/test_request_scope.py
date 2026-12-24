@@ -467,3 +467,18 @@ async def test_trailing_hinglish_limit_is_not_a_second_dish(chat, app):
     result = await chat.send("Mujhe kuch spicy khana chahiye, 450 ke andar dikhao")
     assert result["options"] and not result["preview"]
     assert all(d["spice_level"] >= 4 and Decimal(d["basket_total"]) < 450 for d in result["options"])
+
+
+async def test_unverified_dietary_category_browses_only_safe_options(chat, app):
+    from intelligence.resolver import simple
+
+    async def interpret(*args):
+        return simple("add", "invented menu")
+
+    app.state.providers.interpret = interpret
+    view = await chat.send("Find vegetarian food, soy free")
+    assert view["alternatives"] and view["options"]
+    assert all(d["veg_type"] == "veg" and not {"peanut", "soy"}.intersection(d["allergens"])
+               for d in view["options"])
+    assert chat.tools() == ["view_cart", "search_restaurants"]
+    assert not view["preview"]
