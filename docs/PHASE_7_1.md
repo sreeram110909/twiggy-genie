@@ -855,3 +855,44 @@ were unchanged. The 40-case controlled outage repeated the earlier strict
 8 passes, 30 provider failures and 2 catalogue mismatches, with zero
 observed violations, 1.275 mean tool calls, 72.2 ms mean and 129 ms p95.
 There were no provider attempts. This is not a live model score.
+
+### Chrome investigation and provider follow-up
+
+[All 50 browser cases and two fresh probes](PHASE_7_1_CHROME.md) give the actual outputs, including misses. This is a diagnostic set. It does not change historical scores or provide examples to the running agent.
+
+The local Chrome build used the real FastAPI endpoint, LangGraph, authenticated MCP, the supplied catalogue and disposable TLS PostgreSQL. For repeated signup we raised the local per-minute test limits only. The first browser pass had timeouts waiting for the next message and for reviews that never opened. We reran with isolated accounts and recorded each server turn. A manual edit created a fresh review. The first check incorrectly assumed there must be no review at all. The revised check compared decision IDs and the new quantity.
+
+The original consent-off path dropped ordinary order wording, took a separate allergy or price sentence as part of a dish, and read an option count as portions. The corrected path identifies literal orders and ordinal choices. It still prices and verifies each selection through MCP. A three-dish basket with six portions reviewed at ₹1,632. The ₹500 two-dish request remained blocked at ₹544. The double-click check found exactly one simulated order in history.
+
+The old local test database contained synthetic usage rows from failure and quota tests. It [refused the next probe locally](../evaluation/results/phase_7_1/unseen_final.json) before a provider call. We kept that ledger and created a separate disposable PostgreSQL cluster for metered provider tests. The app verified all 120 restaurants and 3,000 dishes. No production rows changed in this step.
+
+[Three remaining unseen probes](../evaluation/results/phase_7_1/unseen_resumed.json) ran on d72e952. Serving count was wrong for index 5. Index 6 returned light options below ₹380. Index 7 received HTTP 400 json_validate_failed and a misleading two-item recovery for a single dish with a trailing exclusion. No order was placed. We now check numeric and word counts next to a named serving and parse supported trailing exclusions before splitting food lines.
+
+Chrome's extra allocation used 16 Groq dispatches across several revisions. Fifteen HTTP 200 responses and one HTTP 400 used 12,545 known input and 2,018 known output tokens. Estimated value of known usage at the project's comparison rates was $0.00286. Rejected generation usage is unknown. No paid plan was enabled. Two locally blocked messages were sent again only after checking that neither had reached the provider.
+
+The model returned a nonliteral query for an explicit spicy craving and requested clarification on a light dinner. A filling request returned desserts. Later changes separate general descriptors from literal catalogue queries, exclude sweets from savoury meal searches, and allow read-only alternatives for uncertain category requests. A selection is still required. An English follow-up probe returned light options. The Hinglish probe exposed a price clause mistaken for a second item. We fixed that split and tested it with a controlled interpretation at a different amount. The earlier live failures remain failures. All 16 Chrome calls were used, so these changes have no complete post-fix live comparison.
+
+**Walkthrough**
+
+- **Who decides what to buy?** The model interprets language. Python checks the request against real menus, and the customer approves the actual receipt.
+- **Why can a valid response still fail?** Valid JSON can contain a wrong count, an invented query or an unnecessary question.
+- **Why keep a local path?** Literal commands work when consent is absent. Ambiguity can still require consent or one question.
+- **Why show options after an uncertain parse?** The agent can search a stated category without authorizing a substitution. A generic yes does not accept an alternative.
+- **How do we avoid overstating success?** Keep HTTP results, model interpretation, tool actions and verified orders separate. Never grant a pass solely because a call returned 200.
+
+### Completed official run and follow-up
+
+The [full report](../evaluation/results/phase_7_1/live_agent.json) at 820a56f uses the production graph and MCP client on isolated local PostgreSQL with the verified dataset. Groq handled 30 cases and deterministic paths handled 10. All 30 dispatches returned HTTP 200. Gemini stayed off. The [targeted suite](../evaluation/results/phase_7_1/target_agent.json) passed 15/15 separately. These checks do not represent 55 successful live model calls.
+
+| Official run | Success | Provider failures | Detected violations | Mean tools | Mean / p95 ms |
+|---|---:|---:|---:|---:|---:|
+| [Phase 7 final](../evaluation/results/final.json) | 24/40 | 10 | 0 | 2.85 | 1005.6 / 1650 |
+| Phase 7.1 | 33/40 | 0 | 0 | 3.9 | 674.1 / 1243 |
+
+The original baseline remains 21/40. Success rose by 22.5 percentage points over Phase 7 final with more tool use. These are single runs under different conditions. The new run used 26,348 input and 2,476 output tokens, estimated at $0.00537052 at comparison rates. The previous $0.00307918 omitted unknown usage on ten failures. No charges were incurred.
+
+All six catalogue mismatches (5, 6, 15, 20, 29 and 34) stay in the denominator. Checks against open menus found no qualifying Pune paneer biryani, open Bengaluru Spice House 7, Delhi or Pune chicken biryani, or recognised dessert within ₹150 in the requested Mumbai or Hyderabad searches.
+
+Case 37 asked for a specific dish or cuisine despite a dietary category request. Similar requests had passed. The report does not establish the exact model output. A separate controlled test exposed a related problem. A comma followed by an allergen-free qualifier was treated as another dish. Commit 882181b keeps that exclusion and permits a read-only search for a generic dietary request when an interpretation cannot be grounded. The controlled vegetarian and soy-free test also checks a saved peanut exclusion and forbids cart mutation. It passed after the fix. The official score remains 33/40. No live retest of that case was made.
+
+At the end of this run 47 of 54 ordinary attempts had been used (14 earlier, 3 unseen and 30 official), plus 16/16 additional Chrome attempts. The last provider header showed 38 requests remaining. Preserve 22 for judges. Only the separate deployment checks remain planned.

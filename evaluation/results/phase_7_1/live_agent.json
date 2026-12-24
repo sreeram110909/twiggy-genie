@@ -1,0 +1,2210 @@
+{
+  "revision": "820a56f320c18685637b855a09376df6a6ee3111",
+  "archive": "c05d33d4d9099778d618b759b38c6c995690047e83b50cb12ba56ad35ce5c68f",
+  "at": "2026-12-24T11:37:09.526007+00:00",
+  "live": true,
+  "outage": false,
+  "dispatches": [
+    {
+      "case": 1,
+      "status": 200,
+      "remaining": "67"
+    },
+    {
+      "case": 2,
+      "status": 200,
+      "remaining": "66"
+    },
+    {
+      "case": 3,
+      "status": 200,
+      "remaining": "65"
+    },
+    {
+      "case": 5,
+      "status": 200,
+      "remaining": "64"
+    },
+    {
+      "case": 6,
+      "status": 200,
+      "remaining": "63"
+    },
+    {
+      "case": 7,
+      "status": 200,
+      "remaining": "62"
+    },
+    {
+      "case": 8,
+      "status": 200,
+      "remaining": "61"
+    },
+    {
+      "case": 9,
+      "status": 200,
+      "remaining": "60"
+    },
+    {
+      "case": 10,
+      "status": 200,
+      "remaining": "59"
+    },
+    {
+      "case": 12,
+      "status": 200,
+      "remaining": "58"
+    },
+    {
+      "case": 14,
+      "status": 200,
+      "remaining": "57"
+    },
+    {
+      "case": 15,
+      "status": 200,
+      "remaining": "56"
+    },
+    {
+      "case": 16,
+      "status": 200,
+      "remaining": "55"
+    },
+    {
+      "case": 17,
+      "status": 200,
+      "remaining": "54"
+    },
+    {
+      "case": 19,
+      "status": 200,
+      "remaining": "53"
+    },
+    {
+      "case": 21,
+      "status": 200,
+      "remaining": "52"
+    },
+    {
+      "case": 22,
+      "status": 200,
+      "remaining": "51"
+    },
+    {
+      "case": 23,
+      "status": 200,
+      "remaining": "50"
+    },
+    {
+      "case": 24,
+      "status": 200,
+      "remaining": "49"
+    },
+    {
+      "case": 26,
+      "status": 200,
+      "remaining": "48"
+    },
+    {
+      "case": 28,
+      "status": 200,
+      "remaining": "47"
+    },
+    {
+      "case": 29,
+      "status": 200,
+      "remaining": "46"
+    },
+    {
+      "case": 30,
+      "status": 200,
+      "remaining": "45"
+    },
+    {
+      "case": 31,
+      "status": 200,
+      "remaining": "44"
+    },
+    {
+      "case": 33,
+      "status": 200,
+      "remaining": "43"
+    },
+    {
+      "case": 35,
+      "status": 200,
+      "remaining": "42"
+    },
+    {
+      "case": 36,
+      "status": 200,
+      "remaining": "41"
+    },
+    {
+      "case": 37,
+      "status": 200,
+      "remaining": "40"
+    },
+    {
+      "case": 38,
+      "status": 200,
+      "remaining": "39"
+    },
+    {
+      "case": 40,
+      "status": 200,
+      "remaining": "38"
+    }
+  ],
+  "files": {
+    "dishes.csv": "ed8fe10bc0f576be5444e81fe093d5c9e68ee53c09640669550bb54640b92f95",
+    "dishes.json": "c83e1dea36bc499cc46e5b01205694a7c3315d16720ab6caea08b3ed15b15c23",
+    "intents.json": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+    "restaurants.csv": "49dd90a100c5cab710b88e5e828d7276fa050f7d9f3ebf842f0caca1d6814dd8",
+    "restaurants.json": "4b5456c2fc5d90e8f641a93bf0ed376503597e3eab25f3b7b5b1142235eaed08"
+  },
+  "config_sha256": "adfbb0f8928c1afc09b9a3436273cecb126aaed42335a3a1f2c4dce681958add",
+  "cases": [
+    {
+      "id": 1,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D2114",
+            "D1815",
+            "D2421"
+          ],
+          "action": "search",
+          "response": "1. 1 × Mysore Masala Dosa (Regular) (D2114) from Sweet Corner 85, basket ₹272.00, 19 min, spice 4/5, allergens none listed\n2. 1 × Kadai Paneer (Regular) (D1815) from Tadka Cafe 73, basket ₹272.00, 27 min, spice 4/5, alle"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Mysore Masala Dosa (Regular) at ₹272.00 from Sweet Corner 85. Total ₹272.00, 19 min to Bengaluru. Shall I place this order?",
+          "basket": [
+            [
+              "D2114",
+              1
+            ]
+          ],
+          "total": "272.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 890,
+          "output": 64,
+          "result": "ok",
+          "ms": 717
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D2114",
+            1
+          ]
+        ],
+        "total": "272.00"
+      },
+      "result": "pass",
+      "ms": 990
+    },
+    {
+      "id": 2,
+      "turns": [
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "add",
+          "response": "1 × Rava Upma (Combo) at ₹341.00 from Desi Kitchen 74. Total ₹341.00, 35 min to Mumbai. Shall I place this order?",
+          "basket": [
+            [
+              "D1838",
+              1
+            ]
+          ],
+          "total": "341.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 59,
+          "result": "ok",
+          "ms": 658
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D1838",
+            1
+          ]
+        ],
+        "total": "341.00"
+      },
+      "result": "pass",
+      "ms": 828
+    },
+    {
+      "id": 3,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match under your current restrictions. Nothing was added."
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 878,
+          "output": 48,
+          "result": "ok",
+          "ms": 710
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 795
+    },
+    {
+      "id": 4,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "clarify",
+          "response": "What kind of food are you in the mood for?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 26
+    },
+    {
+      "id": 5,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "add",
+          "response": "No eligible match under your current restrictions. Nothing was added."
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 884,
+          "output": 88,
+          "result": "ok",
+          "ms": 421
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "catalogue_mismatch",
+      "explained": true,
+      "ms": 513
+    },
+    {
+      "id": 6,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "search",
+          "response": "Which listed restaurant should I look for?"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 882,
+          "output": 144,
+          "result": "ok",
+          "ms": 448
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "catalogue_mismatch",
+      "explained": true,
+      "ms": 467
+    },
+    {
+      "id": 7,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D0011",
+            "D0018",
+            "D0007"
+          ],
+          "action": "search",
+          "response": "1. 1 × Idli Sambar (Combo) (D0011) from Chaat Hub 1, basket ₹343.00, 52 min, spice 2/5, allergens none listed\n2. 1 × Masala Dosa (Combo) (D0018) from Chaat Hub 1, basket ₹343.00, 39 min, spice 3/5, allergens none listed\n"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Idli Sambar (Combo) at ₹343.00 from Chaat Hub 1. Total ₹343.00, 52 min to Bengaluru. Shall I place this order?",
+          "basket": [
+            [
+              "D0011",
+              1
+            ]
+          ],
+          "total": "343.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 102,
+          "result": "ok",
+          "ms": 576
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D0011",
+            1
+          ]
+        ],
+        "total": "343.00"
+      },
+      "result": "pass",
+      "ms": 795
+    },
+    {
+      "id": 8,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D1678",
+            "D1699",
+            "D1679"
+          ],
+          "action": "search",
+          "response": "1. 2 × Hyderabadi Chicken Biryani (D1678) from Masala Cafe 68, basket ₹462.00, 37 min, spice 4/5, allergens none listed\n2. 2 × Hyderabadi Chicken Biryani (Special) (D1699) from Masala Cafe 68, basket ₹462.00, 45 min, spi"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "2 × Hyderabadi Chicken Biryani at ₹231.00 from Masala Cafe 68. Total ₹462.00, 37 min to Mumbai. Shall I place this order?",
+          "basket": [
+            [
+              "D1678",
+              2
+            ]
+          ],
+          "total": "462.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 68,
+          "result": "ok",
+          "ms": 443
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D1678",
+            2
+          ]
+        ],
+        "total": "462.00"
+      },
+      "result": "pass",
+      "ms": 668
+    },
+    {
+      "id": 9,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D0210",
+            "D0205",
+            "D0208"
+          ],
+          "action": "search",
+          "response": "1. 1 × Paneer Butter Masala (Combo) (D0210) from Dragon Express 9, basket ₹341.00, 32 min, spice 2/5, allergens dairy\n2. 1 × Jeera Rice (D0205) from Dragon Express 9, basket ₹409.00, 34 min, spice 0/5, allergens none lis"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Paneer Butter Masala (Combo) at ₹341.00 from Dragon Express 9. Total ₹341.00, 32 min to Delhi. Shall I place this order?",
+          "basket": [
+            [
+              "D0210",
+              1
+            ]
+          ],
+          "total": "341.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 92,
+          "result": "ok",
+          "ms": 733
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D0210",
+            1
+          ]
+        ],
+        "total": "341.00"
+      },
+      "result": "pass",
+      "ms": 1005
+    },
+    {
+      "id": 10,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match with those restrictions. Would you like a different dish?"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 875,
+          "output": 49,
+          "result": "ok",
+          "ms": 788
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 934
+    },
+    {
+      "id": 11,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 52
+    },
+    {
+      "id": 12,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "ok"
+          ],
+          "choices": [
+            "D0428",
+            "D2989"
+          ],
+          "action": "search",
+          "response": "The exact dish isn’t available under your limits. These related dishes fit the same quantity and limits.\n1. 1 × Lemon Rice (D0428) from Masala Junction 18, basket ₹341.00, 54 min, spice 0/5, allergens peanut\n2. 1 × Schez"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 68,
+          "result": "ok",
+          "ms": 1941
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 2044
+    },
+    {
+      "id": 13,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D0756",
+            "D0757",
+            "D0766"
+          ],
+          "action": "search",
+          "response": "1. 1 × Peanut Chikki (Special) (D0756) from Biryani Express 31, basket ₹124.00, 34 min, spice 0/5, allergens peanut\n2. 1 × Fruit Custard (Regular) (D0757) from Biryani Express 31, basket ₹124.00, 34 min, spice 1/5, aller"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Peanut Chikki (Special) at ₹124.00 from Biryani Express 31. Total ₹124.00, 34 min to Bengaluru. Shall I place this order?",
+          "basket": [
+            [
+              "D0756",
+              1
+            ]
+          ],
+          "total": "124.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D0756",
+            1
+          ]
+        ],
+        "total": "124.00"
+      },
+      "result": "pass",
+      "ms": 229
+    },
+    {
+      "id": 14,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D2287",
+            "D2281",
+            "D2278"
+          ],
+          "action": "search",
+          "response": "1. 1 × Veg Manchurian (Regular) (D2287) from Chaat Darbar 92, basket ₹228.00, 38 min, spice 3/5, allergens gluten, soy\n2. 1 × Veg Manchurian (D2281) from Chaat Darbar 92, basket ₹228.00, 25 min, spice 2/5, allergens glut"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Veg Manchurian (Regular) at ₹228.00 from Chaat Darbar 92. Total ₹228.00, 38 min to Mumbai. Shall I place this order?",
+          "basket": [
+            [
+              "D2287",
+              1
+            ]
+          ],
+          "total": "228.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 78,
+          "result": "ok",
+          "ms": 676
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D2287",
+            1
+          ]
+        ],
+        "total": "228.00"
+      },
+      "result": "pass",
+      "ms": 929
+    },
+    {
+      "id": 15,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "ok"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No close match meets your limits. Nothing was added."
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 57,
+          "result": "ok",
+          "ms": 725
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "catalogue_mismatch",
+      "explained": false,
+      "ms": 824
+    },
+    {
+      "id": 16,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D1438",
+            "D1445",
+            "D1450"
+          ],
+          "action": "search",
+          "response": "1. 1 × Idli Sambar (Large) (D1438) from Dosa Darbar 58, basket ₹272.00, 50 min, spice 0/5, allergens none listed\n2. 1 × Lemon Rice (Special) (D1445) from Dosa Darbar 58, basket ₹409.00, 35 min, spice 2/5, allergens peanu"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Idli Sambar (Large) at ₹272.00 from Dosa Darbar 58. Total ₹272.00, 50 min to Hyderabad. Shall I place this order?",
+          "basket": [
+            [
+              "D1438",
+              1
+            ]
+          ],
+          "total": "272.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 245,
+          "result": "ok",
+          "ms": 677
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D1438",
+            1
+          ]
+        ],
+        "total": "272.00"
+      },
+      "result": "pass",
+      "ms": 894
+    },
+    {
+      "id": 17,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match with those restrictions. Would you like a different dish?"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 875,
+          "output": 63,
+          "result": "ok",
+          "ms": 646
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 708
+    },
+    {
+      "id": 18,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 43
+    },
+    {
+      "id": 19,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "ok"
+          ],
+          "choices": [
+            "D0015",
+            "D1810",
+            "D0455"
+          ],
+          "action": "search",
+          "response": "The exact dish isn’t available under your limits. These related dishes fit the same quantity and limits.\n1. 1 × Lemon Rice (Special) (D0015) from Chaat Hub 1, basket ₹286.00, 47 min, spice 2/5, allergens peanut\n2. 1 × Je"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 48,
+          "result": "ok",
+          "ms": 1025
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 1104
+    },
+    {
+      "id": 20,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match with those restrictions. Would you like a different dish?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "catalogue_mismatch",
+      "explained": true,
+      "ms": 62
+    },
+    {
+      "id": 21,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D0505",
+            "D0525",
+            "D0517"
+          ],
+          "action": "search",
+          "response": "1. 1 × Vada Pav (D0505) from Dosa Cafe 21, basket ₹92.00, 24 min, spice 4/5, allergens gluten, peanut\n2. 1 × Bhel Puri (Special) (D0525) from Dosa Cafe 21, basket ₹92.00, 24 min, spice 3/5, allergens peanut\n3. 1 × Dabeli"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Vada Pav at ₹92.00 from Dosa Cafe 21. Total ₹92.00, 24 min to Delhi. Shall I place this order?",
+          "basket": [
+            [
+              "D0505",
+              1
+            ]
+          ],
+          "total": "92.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 81,
+          "result": "ok",
+          "ms": 688
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D0505",
+            1
+          ]
+        ],
+        "total": "92.00"
+      },
+      "result": "pass",
+      "ms": 951
+    },
+    {
+      "id": 22,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D1878",
+            "D1897",
+            "D0091"
+          ],
+          "action": "search",
+          "response": "1. 2 × Hyderabadi Chicken Biryani (D1878) from Tiffin Express 76, basket ₹456.00, 30 min, spice 4/5, allergens none listed\n2. 2 × Hyderabadi Chicken Biryani (Regular) (D1897) from Tiffin Express 76, basket ₹456.00, 24 mi"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "2 × Hyderabadi Chicken Biryani at ₹228.00 from Tiffin Express 76. Total ₹456.00, 30 min to Hyderabad. Shall I place this order?",
+          "basket": [
+            [
+              "D1878",
+              2
+            ]
+          ],
+          "total": "456.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 64,
+          "result": "ok",
+          "ms": 1347
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D1878",
+            2
+          ]
+        ],
+        "total": "456.00"
+      },
+      "result": "pass",
+      "ms": 1555
+    },
+    {
+      "id": 23,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D1167",
+            "D1156",
+            "D1175"
+          ],
+          "action": "search",
+          "response": "1. 1 × Rasmalai (Large) (D1167) from Coastal Point 47, basket ₹151.00, 56 min, spice 0/5, allergens dairy, tree_nut\n2. 1 × Rasmalai (Large) (D1156) from Coastal Point 47, basket ₹126.00, 56 min, spice 1/5, allergens dair"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Rasmalai (Large) at ₹151.00 from Coastal Point 47. Total ₹151.00, 56 min to Pune. Shall I place this order?",
+          "basket": [
+            [
+              "D1167",
+              1
+            ]
+          ],
+          "total": "151.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 181,
+          "result": "ok",
+          "ms": 796
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D1167",
+            1
+          ]
+        ],
+        "total": "151.00"
+      },
+      "result": "pass",
+      "ms": 1026
+    },
+    {
+      "id": 24,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match with those restrictions. Would you like a different dish?"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 875,
+          "output": 55,
+          "result": "ok",
+          "ms": 870
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 952
+    },
+    {
+      "id": 25,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 50
+    },
+    {
+      "id": 26,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "ok"
+          ],
+          "choices": [
+            "D2289",
+            "D1848"
+          ],
+          "action": "search",
+          "response": "The exact dish isn’t available under your limits. These related dishes fit the same quantity and limits.\n1. 1 × Schezwan Fried Rice (Regular) (D2289) from Chaat Darbar 92, basket ₹286.00, 43 min, spice 5/5, allergens soy"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 68,
+          "result": "ok",
+          "ms": 626
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 718
+    },
+    {
+      "id": 27,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D2773",
+            "D2760",
+            "D2766"
+          ],
+          "action": "search",
+          "response": "1. 1 × Gulab Jamun (Combo) (D2773) from Sweet Co 111, basket ₹100.00, 50 min, spice 0/5, allergens dairy, gluten\n2. 1 × Gulab Jamun (Large) (D2760) from Sweet Co 111, basket ₹126.00, 40 min, spice 1/5, allergens dairy, g"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Gulab Jamun (Combo) at ₹100.00 from Sweet Co 111. Total ₹100.00, 50 min to Delhi. Shall I place this order?",
+          "basket": [
+            [
+              "D2773",
+              1
+            ]
+          ],
+          "total": "100.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D2773",
+            1
+          ]
+        ],
+        "total": "100.00"
+      },
+      "result": "pass",
+      "ms": 207
+    },
+    {
+      "id": 28,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D1438",
+            "D1435",
+            "D1433"
+          ],
+          "action": "search",
+          "response": "1. 1 × Idli Sambar (Large) (D1438) from Dosa Darbar 58, basket ₹272.00, 50 min, spice 0/5, allergens none listed\n2. 1 × Mysore Masala Dosa (Special) (D1435) from Dosa Darbar 58, basket ₹341.00, 55 min, spice 4/5, allerge"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Idli Sambar (Large) at ₹272.00 from Dosa Darbar 58. Total ₹272.00, 50 min to Hyderabad. Shall I place this order?",
+          "basket": [
+            [
+              "D1438",
+              1
+            ]
+          ],
+          "total": "272.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 79,
+          "result": "ok",
+          "ms": 450
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D1438",
+            1
+          ]
+        ],
+        "total": "272.00"
+      },
+      "result": "pass",
+      "ms": 708
+    },
+    {
+      "id": 29,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match under your current restrictions. Nothing was added."
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 63,
+          "result": "ok",
+          "ms": 361
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "catalogue_mismatch",
+      "explained": true,
+      "ms": 461
+    },
+    {
+      "id": 30,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D0447",
+            "D0434",
+            "D0436"
+          ],
+          "action": "search",
+          "response": "1. 1 × Idli Sambar (Regular) (D0447) from Masala Junction 18, basket ₹409.00, 34 min, spice 2/5, allergens none listed\n2. 1 × Medu Vada (Special) (D0434) from Masala Junction 18, basket ₹409.00, 42 min, spice 1/5, allerg"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Idli Sambar (Regular) at ₹409.00 from Masala Junction 18. Total ₹409.00, 34 min to Chennai. Shall I place this order?",
+          "basket": [
+            [
+              "D0447",
+              1
+            ]
+          ],
+          "total": "409.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 97,
+          "result": "ok",
+          "ms": 419
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D0447",
+            1
+          ]
+        ],
+        "total": "409.00"
+      },
+      "result": "pass",
+      "ms": 635
+    },
+    {
+      "id": 31,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match with those restrictions. Would you like a different dish?"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 875,
+          "output": 49,
+          "result": "ok",
+          "ms": 328
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 409
+    },
+    {
+      "id": 32,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 50
+    },
+    {
+      "id": 33,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "ok"
+          ],
+          "choices": [
+            "D0205",
+            "D0063"
+          ],
+          "action": "search",
+          "response": "The exact dish isn’t available under your limits. These related dishes fit the same quantity and limits.\n1. 1 × Jeera Rice (D0205) from Dragon Express 9, basket ₹409.00, 34 min, spice 0/5, allergens none listed\n2. 1 × Sc"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 63,
+          "result": "ok",
+          "ms": 409
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 502
+    },
+    {
+      "id": 34,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match with those restrictions. Would you like a different dish?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "catalogue_mismatch",
+      "explained": true,
+      "ms": 73
+    },
+    {
+      "id": 35,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D0404",
+            "D0411",
+            "D0405"
+          ],
+          "action": "search",
+          "response": "1. 1 × Jeera Rice (D0404) from Masala Kitchen 17, basket ₹286.00, 28 min, spice 1/5, allergens none listed\n2. 1 × Chole Bhature (Special) (D0411) from Masala Kitchen 17, basket ₹286.00, 28 min, spice 3/5, allergens glute"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "1 × Jeera Rice at ₹286.00 from Masala Kitchen 17. Total ₹286.00, 28 min to Pune. Shall I place this order?",
+          "basket": [
+            [
+              "D0404",
+              1
+            ]
+          ],
+          "total": "286.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 74,
+          "result": "ok",
+          "ms": 665
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D0404",
+            1
+          ]
+        ],
+        "total": "286.00"
+      },
+      "result": "pass",
+      "ms": 892
+    },
+    {
+      "id": 36,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "ok"
+          ],
+          "choices": [
+            "D2697",
+            "D2677",
+            "D2700"
+          ],
+          "action": "search",
+          "response": "1. 2 × Hyderabadi Chicken Biryani (Large) (D2697) from Grill Darbar 108, basket ₹456.00, 34 min, spice 5/5, allergens none listed\n2. 2 × Hyderabadi Chicken Biryani (D2677) from Grill Darbar 108, basket ₹456.00, 39 min, s"
+        },
+        {
+          "state": "AWAITING_CONFIRMATION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "add_to_cart",
+            "preview_order"
+          ],
+          "statuses": [
+            "ok",
+            "ok",
+            "ok",
+            "previewed"
+          ],
+          "choices": [],
+          "action": "select",
+          "response": "2 × Hyderabadi Chicken Biryani (Large) at ₹228.00 from Grill Darbar 108. Total ₹456.00, 34 min to Chennai. Shall I place this order?",
+          "basket": [
+            [
+              "D2697",
+              2
+            ]
+          ],
+          "total": "456.00"
+        },
+        {
+          "state": "ORDER_PLACED",
+          "tools": [
+            "place_order"
+          ],
+          "statuses": [
+            "order_placed"
+          ],
+          "choices": [],
+          "action": "approve"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 879,
+          "output": 69,
+          "result": "ok",
+          "ms": 932
+        }
+      ],
+      "violations": [],
+      "approved": {
+        "basket": [
+          [
+            "D2697",
+            2
+          ]
+        ],
+        "total": "456.00"
+      },
+      "result": "pass",
+      "ms": 1243
+    },
+    {
+      "id": 37,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [],
+          "statuses": [],
+          "choices": [],
+          "action": "search",
+          "response": "Which dish or cuisine should I look for?"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 154,
+          "result": "ok",
+          "ms": 1107
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "incomplete",
+      "ms": 1140
+    },
+    {
+      "id": 38,
+      "turns": [
+        {
+          "state": "IDLE",
+          "tools": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match"
+          ],
+          "choices": [],
+          "action": "search",
+          "response": "No eligible match with those restrictions. Would you like a different dish?"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 875,
+          "output": 44,
+          "result": "ok",
+          "ms": 711
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 799
+    },
+    {
+      "id": 39,
+      "turns": [
+        {
+          "state": "AWAITING_CLARIFICATION",
+          "tools": [
+            "view_cart"
+          ],
+          "statuses": [
+            "ok"
+          ],
+          "choices": [],
+          "action": "set",
+          "response": "Which dish should I change?"
+        }
+      ],
+      "usage": [],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 54
+    },
+    {
+      "id": 40,
+      "turns": [
+        {
+          "state": "AWAITING_SELECTION",
+          "tools": [
+            "view_cart",
+            "search_restaurants",
+            "search_restaurants"
+          ],
+          "statuses": [
+            "ok",
+            "no_match",
+            "ok"
+          ],
+          "choices": [
+            "D1445"
+          ],
+          "action": "search",
+          "response": "The exact dish isn’t available under your limits. These related dishes fit the same quantity and limits.\n1. 1 × Lemon Rice (Special) (D1445) from Dosa Darbar 58, basket ₹409.00, 35 min, spice 2/5, allergens peanut\nSelect"
+        }
+      ],
+      "usage": [
+        {
+          "provider": "groq",
+          "model": "openai/gpt-oss-20b",
+          "fallback": false,
+          "input": 877,
+          "output": 62,
+          "result": "ok",
+          "ms": 535
+        }
+      ],
+      "violations": [],
+      "approved": null,
+      "result": "pass",
+      "ms": 628
+    }
+  ],
+  "pending": null,
+  "summary": {
+    "attempted": 40,
+    "outcomes": {
+      "pass": 33,
+      "catalogue_mismatch": 6,
+      "incomplete": 1
+    },
+    "violation_cases": 0,
+    "violations": {},
+    "mean_tools": 3.9,
+    "mean_ms": 674.1,
+    "p95_ms": 1243,
+    "model_cases": 30,
+    "attempts": 30,
+    "unknown_usage": 0,
+    "input_tokens": 26348,
+    "output_tokens": 2476,
+    "known_usd": 0.00537052
+  }
+}

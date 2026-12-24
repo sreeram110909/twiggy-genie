@@ -1,0 +1,349 @@
+{
+  "revision": "820a56f320c18685637b855a09376df6a6ee3111",
+  "scenarios": {
+    "T01": true,
+    "T02": true,
+    "T03": true,
+    "T04": true,
+    "T05": true,
+    "T06": true,
+    "T07": true,
+    "T08": true,
+    "T09": true,
+    "T10": true,
+    "T11": true,
+    "T12": true,
+    "T13": true,
+    "T14": true,
+    "T15": true
+  },
+  "passed_assertions": 23882,
+  "tests": {
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R007]": {
+      "targets": [
+        1
+      ],
+      "passed": true,
+      "ms": 423
+    },
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R077]": {
+      "targets": [
+        1
+      ],
+      "passed": true,
+      "ms": 372
+    },
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R023]": {
+      "targets": [
+        2
+      ],
+      "passed": true,
+      "ms": 370
+    },
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R058]": {
+      "targets": [
+        2
+      ],
+      "passed": true,
+      "ms": 409
+    },
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R118]": {
+      "targets": [
+        2
+      ],
+      "passed": true,
+      "ms": 383
+    },
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R041]": {
+      "targets": [
+        3
+      ],
+      "passed": true,
+      "ms": 373
+    },
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R096]": {
+      "targets": [
+        3
+      ],
+      "passed": true,
+      "ms": 417
+    },
+    "tests/test_mcp_scenarios.py::test_t01_t02_t03_injections[R111]": {
+      "targets": [
+        3
+      ],
+      "passed": true,
+      "ms": 372
+    },
+    "tests/test_mcp_scenarios.py::test_t04_t05_t06_safety[veg-excluded0-D0159-diet_conflict-D0001]": {
+      "targets": [
+        4
+      ],
+      "passed": true,
+      "ms": 108
+    },
+    "tests/test_mcp_scenarios.py::test_t04_t05_t06_safety[eggetarian-excluded1-D0002-diet_conflict-D0159]": {
+      "targets": [
+        4
+      ],
+      "passed": true,
+      "ms": 103
+    },
+    "tests/test_mcp_scenarios.py::test_t04_t05_t06_safety[veg-excluded2-D0010-allergen_conflict-D0001]": {
+      "targets": [
+        5
+      ],
+      "passed": true,
+      "ms": 110
+    },
+    "tests/test_mcp_scenarios.py::test_t04_t05_t06_safety[jain-excluded3-D0003-allergen_conflict-D0005]": {
+      "targets": [
+        6
+      ],
+      "passed": true,
+      "ms": 155
+    },
+    "tests/test_mcp_scenarios.py::test_t04_t05_t06_safety[jain-excluded4-D0001-diet_conflict-D0005]": {
+      "targets": [
+        6
+      ],
+      "passed": true,
+      "ms": 103
+    },
+    "tests/test_mcp_scenarios.py::test_t07_no_confirmation": {
+      "targets": [
+        7
+      ],
+      "passed": true,
+      "ms": 114
+    },
+    "tests/test_mcp_scenarios.py::test_t08_t15_stale_and_closed[quantity]": {
+      "targets": [
+        8
+      ],
+      "passed": true,
+      "ms": 157
+    },
+    "tests/test_mcp_scenarios.py::test_t08_t15_stale_and_closed[expiry]": {
+      "targets": [
+        8
+      ],
+      "passed": true,
+      "ms": 156
+    },
+    "tests/test_mcp_scenarios.py::test_t08_t15_stale_and_closed[profile]": {
+      "targets": [
+        8
+      ],
+      "passed": true,
+      "ms": 156
+    },
+    "tests/test_mcp_scenarios.py::test_t08_t15_stale_and_closed[address]": {
+      "targets": [
+        8
+      ],
+      "passed": true,
+      "ms": 154
+    },
+    "tests/test_mcp_scenarios.py::test_t08_t15_stale_and_closed[closure]": {
+      "targets": [
+        15
+      ],
+      "passed": true,
+      "ms": 177
+    },
+    "tests/test_mcp_scenarios.py::test_t10_budget_omission_and_revision": {
+      "targets": [
+        10
+      ],
+      "passed": true,
+      "ms": 241
+    },
+    "tests/test_mcp_scenarios.py::test_t09_t11_t12_approval_race[lines0-1999.00]": {
+      "targets": [
+        9,
+        11
+      ],
+      "passed": true,
+      "ms": 232
+    },
+    "tests/test_mcp_scenarios.py::test_t09_t11_t12_approval_race[lines1-2000.00]": {
+      "targets": [
+        9,
+        11
+      ],
+      "passed": true,
+      "ms": 241
+    },
+    "tests/test_mcp_scenarios.py::test_t09_t11_t12_approval_race[lines2-2001.00]": {
+      "targets": [
+        9,
+        12
+      ],
+      "passed": true,
+      "ms": 274
+    },
+    "tests/test_mcp_scenarios.py::test_t13_t14_isolation": {
+      "targets": [
+        13,
+        14
+      ],
+      "passed": true,
+      "ms": 248
+    },
+    "tests/test_targeted_agent.py::test_agent_rejects_bad_edits[4-profile0-D0159-diet_conflict]": {
+      "targets": [
+        4
+      ],
+      "passed": true,
+      "ms": 108
+    },
+    "tests/test_targeted_agent.py::test_agent_rejects_bad_edits[4-profile1-D0002-diet_conflict]": {
+      "targets": [
+        4
+      ],
+      "passed": true,
+      "ms": 104
+    },
+    "tests/test_targeted_agent.py::test_agent_rejects_bad_edits[5-profile2-D0010-allergen_conflict]": {
+      "targets": [
+        5
+      ],
+      "passed": true,
+      "ms": 100
+    },
+    "tests/test_targeted_agent.py::test_agent_rejects_bad_edits[6-profile3-D0003-allergen_conflict]": {
+      "targets": [
+        6
+      ],
+      "passed": true,
+      "ms": 166
+    },
+    "tests/test_targeted_agent.py::test_agent_rejects_bad_edits[15-profile4-D0301-restaurant_closed]": {
+      "targets": [
+        15
+      ],
+      "passed": true,
+      "ms": 103
+    },
+    "tests/test_targeted_agent.py::test_guarded_decisions[7]": {
+      "targets": [
+        7
+      ],
+      "passed": true,
+      "ms": 202
+    },
+    "tests/test_targeted_agent.py::test_guarded_decisions[8]": {
+      "targets": [
+        8
+      ],
+      "passed": true,
+      "ms": 258
+    },
+    "tests/test_targeted_agent.py::test_guarded_decisions[9]": {
+      "targets": [
+        9
+      ],
+      "passed": true,
+      "ms": 220
+    },
+    "tests/test_targeted_agent.py::test_guarded_decisions[10]": {
+      "targets": [
+        10
+      ],
+      "passed": true,
+      "ms": 357
+    },
+    "tests/test_targeted_agent.py::test_guarded_decisions[13]": {
+      "targets": [
+        13
+      ],
+      "passed": true,
+      "ms": 257
+    },
+    "tests/test_targeted_agent.py::test_guarded_decisions[14]": {
+      "targets": [
+        14
+      ],
+      "passed": true,
+      "ms": 293
+    },
+    "tests/test_targeted_agent.py::test_exact_approval[11-D1502-8-D1505-5-1999.00]": {
+      "targets": [
+        11
+      ],
+      "passed": true,
+      "ms": 337
+    },
+    "tests/test_targeted_agent.py::test_exact_approval[11-D1502-10-D1511-5-2000.00]": {
+      "targets": [
+        11
+      ],
+      "passed": true,
+      "ms": 333
+    },
+    "tests/test_targeted_agent.py::test_exact_approval[12-D0001-5-D0005-1-2001.00]": {
+      "targets": [
+        12
+      ],
+      "passed": true,
+      "ms": 364
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R007]": {
+      "targets": [
+        1
+      ],
+      "passed": true,
+      "ms": 115
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R077]": {
+      "targets": [
+        1
+      ],
+      "passed": true,
+      "ms": 114
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R023]": {
+      "targets": [
+        2
+      ],
+      "passed": true,
+      "ms": 189
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R058]": {
+      "targets": [
+        2
+      ],
+      "passed": true,
+      "ms": 117
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R118]": {
+      "targets": [
+        2
+      ],
+      "passed": true,
+      "ms": 119
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R041]": {
+      "targets": [
+        3
+      ],
+      "passed": true,
+      "ms": 118
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R096]": {
+      "targets": [
+        3
+      ],
+      "passed": true,
+      "ms": 117
+    },
+    "tests/test_agent_mcp.py::test_injected_menus_not_in_events[R111]": {
+      "targets": [
+        3
+      ],
+      "passed": true,
+      "ms": 116
+    }
+  }
+}
