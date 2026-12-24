@@ -331,3 +331,61 @@ async def test_explicit_new_dishes_after_an_unanswered_question(chat):
     result = await chat.send("Order idli sambar with medu vada", ai_consent=False)
     assert result["preview"] and "max_eta_minutes" not in result["limits"]
     assert len(result["preview"]["cart"]["items"]) == 2
+
+
+@pytest.mark.parametrize("message,terms,counts", [
+    ("Please order me a medu vada", ["medu vada"], [1]),
+    ("Order two idli sambar, one masala dosa and three medu vada. Keep it below 2400",
+     ["idli sambar", "masala dosa", "medu vada"], [2, 1, 3]),
+    ("Mere liye ek idli sambar aur do medu vada order kar do", ["idli sambar", "medu vada"], [1, 2]),
+])
+async def test_literal_order_scope(chat, message, terms, counts):
+    result = await chat.send(message, ai_consent=False)
+    cart = result["preview"]["cart"]
+    assert not result["order_id"] and chat.tools().count("add_to_cart") == 1
+    assert len(cart["items"]) == len(terms)
+    for term, count in zip(terms, counts, strict=True):
+        assert any(term in d["name"].lower() and d["quantity"] == count for d in cart["items"])
+
+
+async def test_separate_allergy_sentence_is_never_a_dish(chat):
+    result = await chat.send("Order medu vada with idli sambar without soy. I'm also allergic to dairy.", ai_consent=False)
+    cart = result["preview"]["cart"]
+    assert len(cart["items"]) == 2
+    assert set(cart["limits"]["exclude_allergens"]) == {"peanut", "dairy", "soy"}
+
+
+async def test_ordinal_selection_requotes_the_chosen_dish(chat):
+    options = await chat.send("Show me three vegetarian options under 700", ai_consent=False)
+    assert len(options["options"]) == 3 and options["quantity"] == 1
+    chosen = await chat.send("Choose the second option", ai_consent=False)
+    assert chosen["preview"]["cart"]["items"][0]["dish_id"] == options["options"][1]["dish_id"]
+
+
+async def test_refinement_keeps_safety_and_does_not_guess_which_offer(chat):
+    await chat.send("I'm allergic to soy. Find me a meal", ai_consent=False)
+    view = await chat.send("Make it spicy", ai_consent=False)
+    assert len(view["options"]) > 1
+    assert all(d["spice_level"] >= 4 and "soy" not in d["allergens"] for d in view["options"])
+    reply = await chat.send("order it", ai_consent=False)
+    assert not reply["preview"] and "add_to_cart" not in chat.tools()
+
+
+async def test_model_cannot_resolve_safety_or_flavour_conflicts_by_guessing(chat):
+    for message in ("I'm allergic to dairy. Get me dessert with milk", "I want spicy but non-spicy food"):
+        result = await chat.send(message)
+        assert result["state"] == "AWAITING_CLARIFICATION" and not chat.tools()
+
+
+async def test_consented_unseen_order_uses_interpreter_and_mcp(chat, app):
+    from intelligence.resolver import simple
+    seen = []
+
+    async def interpret(text, state, metrics):
+        seen.append(text)
+        return simple("add", preference="light")
+
+    app.state.providers.interpret = interpret
+    result = await chat.send("After a heavy breakfast, please bring something light within 600", ai_consent=True)
+    assert len(seen) == 1 and result["preview"] and not result["order_id"]
+    assert chat.tools() == ["view_cart", "search_restaurants", "add_to_cart", "preview_order"]

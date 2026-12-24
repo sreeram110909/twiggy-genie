@@ -15,6 +15,7 @@ from .prompts import context
 from .providers import Unavailable
 from .resolver import (
     ALLERGY_QUESTION,
+    ALLERGIES,
     AMOUNT,
     BUDGET_QUESTION,
     DISH,
@@ -137,7 +138,17 @@ async def understand(state: Flow):
             r"\b(?:if|unless|either|or)\b", t.text
         ):
             t.problem = "Please choose the dishes and limits before I change your basket."
-        t.intent = checkout_request(t.text)
+        excluded = set(t.m.limits.get("exclude_allergens", [])) | set(t.delta.get("exclude_allergens", []))
+        if not t.problem and any(
+            label in excluded and re.search(rf"\bwith (?:{pattern})\b", food)
+            for label, pattern in ALLERGIES.items()
+        ):
+            t.problem = "That ingredient conflicts with an exclusion. Which alternative would you like?"
+        if not t.problem and not t.requested_foods:
+            mild = re.search(r"\b(?:non[ -]?spicy|not spicy|mild)\b", t.text)
+            if mild and re.search(r"\bspicy\b", t.text[:mild.start()] + t.text[mild.end():]):
+                t.problem = "Would you like mild or spicy food?"
+        t.intent = checkout_request(t.text, local=t.provider is None)
         t.delegated = t.intent is not None
         if t.requested_foods:
             # Without consent, preserve local availability checks. A provider may
@@ -148,6 +159,8 @@ async def understand(state: Flow):
                 t.additions = food_lines(t.requested_foods)
         elif not t.text and t.delta.get("exclude_allergens"):
             t.intent = simple("limits")
+        elif t.m.last_search and re.fullmatch(r"make (?:that|it) (?:spicy|mild)", t.text):
+            t.intent = simple("search", reference="previous")
         elif not t.intent:
             t.intent = deterministic(t.text)
     prior_allergy = t.m.unresolved_allergy
@@ -297,8 +310,8 @@ def resolve(state: Flow):
                 return state
             t.query = m.options[index]["dish_id"]
             t.intent = i = i.model_copy(update={"quantity": i.quantity if i.quantity is not None else (m.proposal or {}).get("quantity", 1)})
-    if i.intent in {"search", "add"} and (not i.reference or i.reference.startswith("related:")):
-        if re.search(r"\b(?:mild|not spicy)\b", t.text):
+    if i.intent in {"search", "add"} and (i.reference in (None, "previous") or i.reference.startswith("related:")):
+        if re.search(r"\b(?:mild|not spicy|non[ -]?spicy)\b", t.text):
             m.filters.pop("min_spice", None)
             m.filters["max_spice"] = 2
         elif re.search(r"\bspicy\b", t.text) and not re.search(r"\b(?:less|kam|not) spicy", t.text):

@@ -40,6 +40,10 @@ def command(event, thread):
         return "accept"
     if text == "retry same order":
         return "retry"
+    if thread.memory.options and text in {"order it", "add it"}:
+        return "select"
+    if thread.memory.options and re.fullmatch(r"(?:add|choose|select) (?:the )?(?:first|second|third)(?: one| option| dish)?", text):
+        return "select"
     if (
         text
         in {

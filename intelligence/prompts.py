@@ -21,6 +21,8 @@ bhature crab masala dabeli dal makhani egg biryani fried rice fish fry fruit cus
 gulab jamun hyderabadi idli sambar jeera kadai kung pao lemon dosa medu vada millet khichdi mutton
 mysore dum tikka salad pani pav bhaji chikki prawn curry quinoa rasmalai rava upma rogan josh
 schezwan sprouts chaat hakka noodles manchurian thali chinese indian italian north south street
+hunger hungry starving appetite filling heavy hearty tasty surprise forget really extremely
+khana bhook lagi hai bahut jaldi meetha meethi teekha teekhi accha achha mere liye sa bhi
 pair of plates plate each along plus craving feel feeling together bring serve us could need
 hot sour tangy salty savoury savory bitter crunchy crispy warm cold vadas idlis parathas bowls
 alternative alternatives previous options instead similar ones them those earlier again cheaper switch different another enough keep price cost quickest within nearby other prefer choice any

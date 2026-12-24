@@ -91,7 +91,7 @@ def order_body(text):
     # Only discard a conversational lead-in when it contains no food or restrictions.
     text = re.sub(r"^(?:(?:i(?: am|[’']m) (?:hungry|starving)|don[’']?t ask(?: me)? anything)[,.! ]+)+", "", text)
     match = re.fullmatch(
-        r"(?:(?:can|could|would) you )?(?:please )?(?:order|add|get me|bring me) (.+?)"
+        r"(?:(?:can|could|would) you )?(?:please )?(?:order(?: me)?|add|get me|bring me) (.+?)"
         r"((?:[,.]? (?:please|anything is fine|you (?:choose|pick)|pick for me|"
         r"don['’]?t ask(?: me)? anything|(?:just )?(?:directly )?go to (?:the )?"
         r"(?:payment(?: page)?|checkout))){0,4})", text
@@ -135,12 +135,14 @@ def verified_foods(text, lines):
 
 KNOWN = "(?:" + "|".join(ALLERGIES.values()) + ")"
 EXCLUSIONS = rf"{KNOWN}(?:(?:, | and | or | aur ){KNOWN})*"
-EXCLUSION_VERB = r"(?:(?:(?:i am|i'm) )?allergic to|without|with no|no|avoid|exclude|bina)"
+EXCLUSION_VERB = r"(?:(?:(?:i am|i'm) )?(?:also )?allergic to|without|with no|no|avoid|exclude|bina)"
 
 
 def strip_bound_exclusion(text):
     """Only remove fully recognized clauses after recording their safety limits."""
     text = re.sub(rf"^{EXCLUSION_VERB} {EXCLUSIONS}[,.] +", "", text)
+    # A second sentence can contain another exclusion for the same meal.
+    text = re.sub(rf"[.,] +{EXCLUSION_VERB} {EXCLUSIONS}$", "", text)
     return re.sub(rf"(?:,? |^){EXCLUSION_VERB} {EXCLUSIONS}(?= (?:under|below|within|up to|at most) |$)", "", text)
 
 
@@ -169,12 +171,18 @@ RATED_RESTAURANT = re.compile(
 def combined_order(text):
     """Keep conjunctions intact until every requested item has been checked."""
     body, _ = order_body(text)
+    # Drop a trailing price-only sentence from the dish names. The original
+    # message still supplies the binding amount in constraints().
+    body = re.sub(rf"[.!] +(?:keep (?:it|everything) )?(?:under|within|below|at most) {AMOUNT}$", "", body)
     header = re.match(rf"({NUMBER}) (?:different )?(?:dishes|items)(?: from (?:the )?same restaurant)?[:, ]+", body)
     if header:
         body = body[header.end():]
     if not body:
         match = re.match(r"^(?:i would like|i'd like|i want|please get|mujhe|can i get|show(?: me)?|find(?: me)?) (.+)$", text)
         body = match[1] if match else ""
+    # A final Hinglish order verb scopes the whole list, not the last dish.
+    if not body and text.endswith(" order kar do") and not re.search(r"\b(?:mat|nahi|agar|ya)\b", text):
+        body = text.removesuffix(" order kar do").removeprefix("mere liye ")
     if not body or body.startswith("from ") or re.search(
         r"\b(?:if|unless|instead|except|or|cancel|confirm|replace|remove)\b", body
     ):
@@ -207,7 +215,7 @@ def combined_order(text):
     return tuple(terms) if len(terms) >= 2 or ingredient else ()
 
 
-def checkout_request(text):
+def checkout_request(text, *, local=False):
     """Recognize explicit selection requests. A model cannot set this permission."""
     body, suffix = order_body(text)
     if not body:
@@ -221,8 +229,15 @@ def checkout_request(text):
     ):
         return simple("add")
     if suffix.strip(" ,.") in {"", "please"}:
-        return None
-    literal = recovery_search(re.sub(r"^(?:something )?(?:spicy |light |mild )?", "", body))
+        # Keep free-form interpretation with the provider when enabled. Without
+        # consent, only an explicit literal order can start a named-item review.
+        if not local or not re.search(r"\border\b", text):
+            return None
+        literal = recovery_search(body)
+        if not literal or not re.fullmatch(rf"(?:(?:a|an|the|{NUMBER}) )?{re.escape(literal.query)}", body):
+            return None
+    else:
+        literal = recovery_search(re.sub(r"^(?:something )?(?:spicy |light |mild )?", "", body))
     if literal:
         return simple("add", literal.query, literal.quantity)
 
@@ -232,6 +247,10 @@ def deterministic(text):
     text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
     if re.fullmatch(r"(?:under|below|within|up to|at most|budget|limit)\s*" + AMOUNT, text):
         return simple("limits")
+    if re.fullmatch(rf"(?:show|find|list)(?: me)? (?:(?:{NUMBER}) )?(?:veg(?:etarian)? |jain |eggetarian )?options", food_scope(text)):
+        return simple("search")
+    if food_scope(text) != text and re.fullmatch(r"(?:show|find)(?: me)? (?:something|anything)", food_scope(text)):
+        return simple("search")
     if craving(food_scope(text)):
         return simple("search")
     if text in {"basket", "cart", "show my basket", "view cart", "show my cart", "what's in my basket", "my cart"}:
@@ -370,6 +389,7 @@ def constraints(text, *, item_diets=False):
         elif not exclusions or unknown_exclusion(scope):
             problem = ALLERGY_QUESTION
     minutes = r"(?:(under|below|less than) )?(\d+)\s*(?:minutes?|mins?|minut)\b"
+    text = re.sub(r"\b(" + "|".join(NUMBERS) + r") (?=minutes?\b|mins?\b)", lambda m: str(number(m[1])) + " ", text)
     if m := re.search(minutes, text):
         eta = int(m[2]) - int(bool(m[1]))
         if 0 <= eta <= 1440:
