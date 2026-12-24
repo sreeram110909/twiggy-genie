@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from persistence.models import Conversation, User
+from persistence.models import Cart, Conversation, User
 
 CLAIM_SECONDS = 65
 
@@ -24,6 +24,15 @@ async def snapshot(db, row):
         if (context.get("proposal") or {}).get("profile_version") != version:
             context = dict(context, options=[], decision=None, proposal=None, question=None)
             state = "IDLE"
+            # A dismissed search must not cap the next order after a profile edit.
+            # Keep the safety exclusions and any restrictions on an existing cart.
+            restaurant = await db.scalar(select(Cart.restaurant_id).where(
+                Cart.user_id == row.user_id, Cart.status == "ACTIVE"
+            ))
+            if restaurant is None:
+                limits = {k: v for k, v in context.get("limits", {}).items()
+                          if k not in {"max_total", "strict_total", "max_eta_minutes"}}
+                context.update(limits=limits, filters={}, last_search=None)
             if messages and messages[-1].get("role") == "assistant":
                 messages = [*messages[:-1], dict(messages[-1], text=(
                     "Your profile changed. Search again for choices that fit your saved preferences."

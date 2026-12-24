@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { Food } from "../components/Brand";
 import { menus, label } from "./Preferences";
-import { money, paise, remaining } from "../lib/money";
+import { money, remaining } from "../lib/money";
 import type { Genie } from "./useGenie";
 import type { Issue, Line } from "../api/contracts";
 export function IssueText({ issue }: { issue: Issue }) {
@@ -186,17 +186,8 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
               <dd>{menus[limits.diet]}</dd>
               <dt>Exclude</dt>
               <dd>{excluded.map(label).join(", ") || "None selected"}</dd>
-              {paise(g.profile.budget) !== paise(max) && (
-                <>
-                  <dt>Profile budget</dt>
-                  <dd>{money(g.profile.budget)}</dd>
-                </>
-              )}
-              <dt>Active limit</dt>
-              <dd>
-                {strict ? "Under " : ""}
-                {money(max)}
-              </dd>
+              <dt>Profile budget</dt>
+              <dd>{money(g.profile.budget)}</dd>
               {limits.max_eta_minutes != null && (
                 <>
                   <dt>Time limit</dt>

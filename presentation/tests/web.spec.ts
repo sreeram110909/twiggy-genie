@@ -249,7 +249,8 @@ test("new bundle uses explicit limits, labels alternatives and retires stale off
   await account(page);
   await send(page, "show something spicy under 800 within 35 minutes");
   const basket = page.locator("aside .basket");
-  await expect(basket).toContainText("₹800");
+  await expect(page.locator(".choice-summary")).toContainText("₹800");
+  await expect(basket).not.toContainText("Active limit");
   await expect(basket).toContainText("35 min");
   await expect(basket).toContainText("Profile budget");
   await expect(basket).toContainText("₹3,000");
