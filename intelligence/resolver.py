@@ -46,6 +46,7 @@ DISH = r"\bd[0-9]{4}\b"
 def clean(text):
     normalized = " ".join(text.casefold().split()).strip(" .!?")
     normalized = re.sub(r"(?<=\d),(?=\d{3}\b)", "", normalized).replace("’", "'")
+    normalized = re.sub(r"\b(?:zyada |jada )?spicy (?:mat (?:dena|banana)|nahi(?: chahiye)?)\b", "mild", normalized)
     normalized = re.sub(r"^i have (?:an? )?(.+?) allerg(?:y|ies)$", r"i am allergic to \1", normalized)
     # Handle spelling variants only in a first-person allergy declaration.
     return re.sub(r"\b((?:i'm|i am) )all[a-z]{1,6}(?:gic|tic) (?:with|to) ", r"\1allergic to ", normalized)
@@ -99,6 +100,17 @@ def order_body(text):
     return match.groups() if match else ("", "")
 
 
+def portions(text, query):
+    """Check a model's count against a single explicit serving unit."""
+    counts = re.findall(
+        rf"\b({NUMBER}|pair) (?:(?:plates?|portions?|servings?|bowls?) )?(?:of )?{re.escape(query)}s?\b",
+        text,
+    )
+    if len(counts) == 1:
+        return 2 if counts[0] == "pair" else number(counts[0])
+    return None
+
+
 def food_lines(terms):
     """Parse only literal portions. The model cannot choose arbitrary counts."""
     if not 2 <= len(terms) <= 8:
@@ -140,6 +152,7 @@ EXCLUSION_VERB = r"(?:(?:(?:i am|i'm) )?(?:also )?allergic to|without|with no|no
 
 def strip_bound_exclusion(text):
     """Only remove fully recognized clauses after recording their safety limits."""
+    text = re.sub(rf",? {KNOWN} mat (?:daal|dal)(?:na|o)?$", "", text)
     text = re.sub(rf"^{EXCLUSION_VERB} {EXCLUSIONS}[,.] +", "", text)
     # A second sentence can contain another exclusion for the same meal.
     text = re.sub(rf"[.,] +{EXCLUSION_VERB} {EXCLUSIONS}$", "", text)
@@ -502,6 +515,13 @@ def food_query(query):
         "breakfast",
         "dessert",
         "desserts",
+        "sweet",
+        "sweets",
+        "meetha",
+        "tasty",
+        "hearty",
+        "filling",
+        "mild",
         "dishes",
         "dish",
     }

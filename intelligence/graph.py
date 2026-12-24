@@ -29,6 +29,7 @@ from .resolver import (
     food_lines,
     food_query,
     mixed_lines,
+    portions,
     recovery_search,
     simple,
     strip_bound_exclusion,
@@ -325,6 +326,10 @@ def resolve(state: Flow):
             t.problem = "Which dish or cuisine should I look for?"
         else:
             t.query = food_query(query)
+    if i.intent in {"search", "add"} and t.query and not i.reference:
+        count = portions(t.text, t.query)
+        if count is not None:
+            t.intent = i = i.model_copy(update={"quantity": count})
     if i.intent in {"search", "add"} and not t.query:
         # Never treat a named restaurant as an unconstrained meal request.
         if re.search(r"\bfrom +[a-z]", t.text):

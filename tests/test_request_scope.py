@@ -389,3 +389,53 @@ async def test_consented_unseen_order_uses_interpreter_and_mcp(chat, app):
     result = await chat.send("After a heavy breakfast, please bring something light within 600", ai_consent=True)
     assert len(seen) == 1 and result["preview"] and not result["order_id"]
     assert chat.tools() == ["view_cart", "search_restaurants", "add_to_cart", "preview_order"]
+
+
+@pytest.mark.parametrize("text,query,count", [
+    ("Can I see a pair of masala dosas within 950?", "masala dosa", 2),
+    ("teen plate idli sambar dikhao", "idli sambar", 3),
+])
+async def test_model_cannot_replace_an_explicit_serving_count(chat, app, text, query, count):
+    from intelligence.resolver import simple
+
+    async def interpret(*args):
+        return simple("search", query, quantity=1)
+
+    app.state.providers.interpret = interpret
+    result = await chat.send(text)
+    assert result["quantity"] == count and result["options"]
+    assert all(Decimal(d["basket_total"]) == count * Decimal(d["unit_price"]) for d in result["options"])
+
+
+@pytest.mark.parametrize("text,query,dessert", [
+    ("I'd love a hearty meal within 650", "hearty", False),
+    ("Can you recommend something sweet for less than 350?", "sweet", True),
+])
+async def test_model_descriptors_are_not_catalogue_names(chat, app, text, query, dessert):
+    from intelligence.resolver import simple
+    from business_logic.recommendations import sweet
+
+    async def interpret(*args):
+        return simple("search", query)
+
+    app.state.providers.interpret = interpret
+    result = await chat.send(text)
+    assert result["options"] and all(sweet(d["name"]) == dessert for d in result["options"])
+    assert "add_to_cart" not in chat.tools()
+
+
+async def test_postfix_allergen_is_not_a_second_dish_when_offline(chat):
+    result = await chat.send("mujhe dosa dikhao, doodh mat daalna", ai_consent=False)
+    assert result["limits"]["exclude_allergens"] == ["dairy"]
+    assert result["options"] and all("dairy" not in d["allergens"] for d in result["options"])
+
+
+async def test_negative_spice_never_becomes_a_minimum(chat, app):
+    from intelligence.resolver import simple
+
+    async def interpret(*args):
+        return simple("search", preference="light")
+
+    app.state.providers.interpret = interpret
+    result = await chat.send("Mujhe halka khana chahiye, spicy mat dena")
+    assert result["options"] and all(d["spice_level"] <= 2 for d in result["options"])

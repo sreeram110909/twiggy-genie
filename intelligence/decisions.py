@@ -456,7 +456,7 @@ def with_cart(t, data):
         category = "dessert"
     elif intent.preference == "light" or re.search(r"\blight\b", t.text):
         category = "light"
-    elif (t.delegated and not t.query) or re.search(r"\b(lunch|dinner|breakfast|meal)\b", t.text):
+    elif (t.delegated and not t.query) or re.search(r"\b(lunch|dinner|breakfast|meal|filling|hearty|tasty|khana|hungry|starving)\b", t.text):
         category = "meal"
     if not t.query and not (m.filters or t.delta or category or t.followup):
         ask(t, "What kind of food are you in the mood for?")
