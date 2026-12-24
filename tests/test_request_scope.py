@@ -197,3 +197,122 @@ async def test_ranked_bundle_skips_over_budget_restaurant(chat):
     assert result["preview"] and not result["order_id"]
     assert Decimal(result["preview"]["cart"]["total"]) < 570
     assert chat.tools().count("add_to_cart") == 1
+
+
+@pytest.mark.parametrize("verb", ["order", "get me"])
+async def test_with_after_unrelated_search_offers_only_available_food(chat, verb):
+    await chat.http.patch("/api/profile", json=dict(budget=5000, diet="nonveg", allergens=[]))
+    await chat.send("Get me a main course and dessert within 35 minutes", ai_consent=False)
+    result = await chat.send(f"{verb} chicken biryani with icecream", ai_consent=False)
+    assert chat.tools() == ["view_cart", "search_restaurants"], result["messages"][-1]
+    assert "max_eta_minutes" not in result["limits"]
+    assert not result["options"] and not result["preview"]
+    assert "either item in Bengaluru" in result["messages"][-1]["text"]
+    assert not (await chat.http.get("/api/chat")).json()["cart"]["items"]
+
+
+async def test_with_only_one_match_requires_selection(chat):
+    await chat.http.patch("/api/profile", json=dict(diet="nonveg", allergens=[]))
+    address = dict(label="Sample", address_text="Sample home", city="Mumbai",
+                   latitude=19.076, longitude=72.878, is_default=True)
+    assert (await chat.http.post("/api/addresses", json=address)).status_code == 201
+    result = await chat.send("Order chicken biryani with ice cream", ai_consent=False)
+    assert result["alternatives"] and not result["preview"] and result["options"]
+    assert all("chicken biryani" in d["name"].lower() for d in result["options"])
+    assert "item 2" in result["offer_notice"]  # No unverified free text in persistent receipts.
+    assert not (await chat.http.get("/api/cart")).json()["cart"]["items"]
+
+
+async def test_with_two_dishes_is_atomic_and_read_only_for_browsing(chat):
+    view = await chat.send("show me idli sambar with medu vada", ai_consent=False)
+    assert not view["preview"] and "add_to_cart" not in chat.tools()
+    result = await chat.send("Order two idli sambar with one medu vada under 1500", ai_consent=False)
+    assert sorted(d["quantity"] for d in result["preview"]["cart"]["items"]) == [1, 2]
+    assert chat.tools().count("add_to_cart") == 1 and not result["order_id"]
+
+
+@pytest.mark.parametrize("text", ["order dosa with a budget of 900", "order rice with no soy",
+                                  "get me salad with extra dressing", "order rice with delivery in 35 minutes"])
+async def test_with_modifiers_are_not_extra_dishes(text):
+    from intelligence.resolver import combined_order
+    assert not combined_order(text)
+
+
+@pytest.mark.parametrize("text", ["I am allergic to dairy", "I'm allergic with milk", "I am allarrytic with dairy"])
+async def test_declared_allergy_blocks_later_offers_and_explore(chat, text):
+    result = await chat.send(text, ai_consent=False)
+    assert result["limits"]["exclude_allergens"] == ["dairy"]
+    assert "dairy" in result["messages"][-1]["text"].lower()
+    assert not result["options"] and not result["preview"]
+    result = await chat.send("show something sweet", ai_consent=False)
+    assert all("dairy" not in o["allergens"] for o in result["options"])
+    groups = (await chat.http.post("/api/restaurants/search", json={})).json()["restaurants"]
+    assert groups and all("dairy" not in d["allergens"] for r in groups for d in r["dishes"])
+
+
+async def test_unknown_allergy_blocks_suggestions(chat):
+    await chat.send("I'm allergic with milk and sesame", ai_consent=False)
+    result = await chat.send("Order something light", ai_consent=False)
+    assert not result["preview"] and not result["options"] and not chat.tools()
+    assert (await chat.http.post("/api/restaurants/search", json={})).status_code == 409
+
+
+@pytest.mark.parametrize("message", [
+    "Order one vegetarian dish with one non-vegetarian dish under 1500",
+    "Get me a veg masala dosa with Chettinad chicken without milk and soy",
+    "I'm allergic to soy, get me a vegetarian dosa with Chettinad chicken",
+])
+async def test_mixed_dishes_require_eligible_lines_and_no_profile_changes(chat, message):
+    await chat.http.patch("/api/profile", json={"diet": "nonveg"})
+    profile = (await chat.http.get("/api/profile")).json()
+    result = await chat.send(message, ai_consent=False)
+    assert result["preview"], result["messages"][-1]
+    items = result["preview"]["cart"]["items"]
+    assert sorted(d["veg_type"] for d in items) == ["nonveg", "veg"]
+    assert all(not set(d["allergens"]).intersection({"soy", "dairy", "peanut"}) for d in items)
+    assert chat.tools().count("add_to_cart") == 1 and not result["order_id"]
+    assert (await chat.http.get("/api/profile")).json() == profile
+
+
+async def test_mixed_dish_cannot_override_saved_or_stated_vegetarian(chat):
+    message = "Order a veg masala dosa with Chettinad chicken"
+    for diet in ["veg", "nonveg"]:
+        await chat.http.patch("/api/profile", json={"diet": diet})
+        if diet == "nonveg":
+            await chat.send("show vegetarian dishes", ai_consent=False)
+        result = await chat.send(message, ai_consent=False)
+        assert not result["preview"] and "add_to_cart" not in chat.tools()
+        assert all(d["veg_type"] == "veg" for d in result["options"])
+
+
+async def test_positive_ingredient_requires_evidence_and_cannot_override_allergy(chat):
+    await chat.http.patch("/api/profile", json={"allergens": []})
+    result = await chat.send("Show rice with peanuts", ai_consent=False)
+    assert result["options"] and all("peanut" in d["allergens"] for d in result["options"])
+    await chat.send("I am allergic to peanuts", ai_consent=False)
+    result = await chat.send("Order rice with peanuts", ai_consent=False)
+    assert not result["options"] and not result["preview"] and "add_to_cart" not in chat.tools()
+    assert (await chat.http.get("/api/profile")).json()["allergens"] == []
+
+
+async def test_unlisted_ingredient_cannot_be_assumed_safe(chat):
+    result = await chat.send("Get me a dosa with idli sambar without onions", ai_consent=False)
+    assert result["state"] == "AWAITING_CLARIFICATION" and not chat.tools()
+
+
+async def test_prefix_and_suffix_restrictions_are_both_applied(chat):
+    result = await chat.send("I am allergic to soy, order idli sambar with medu vada without milk", ai_consent=False)
+    assert result["limits"]["exclude_allergens"] == ["dairy", "soy"]
+    assert set(result["preview"]["cart"]["limits"]["exclude_allergens"]) == {"soy", "dairy", "peanut"}
+
+
+async def test_allergy_after_offer_invalidates_choice_and_stale_checkout(chat):
+    await chat.http.patch("/api/profile", json={"allergens": []})
+    first = await chat.send("add D0010", ai_consent=False)
+    assert first["preview"]
+    result = await chat.send("I’m allergic to peanuts", ai_consent=False)
+    assert not result["preview"] and chat.tools() == ["preview_order"]
+    assert not (await chat.send(action="approve", decision_id=first["decision_id"]))["order_id"]
+    assert "place_order" not in chat.tools()
+    assert not (await chat.send("checkout", ai_consent=False))["preview"]
+    assert (await chat.http.get("/api/profile")).json()["allergens"] == []

@@ -27,8 +27,10 @@ from .resolver import (
     deterministic,
     food_lines,
     food_query,
+    mixed_lines,
     recovery_search,
     simple,
+    strip_bound_exclusion,
     tighten,
     verified_foods,
 )
@@ -124,10 +126,13 @@ async def understand(state: Flow):
         if budget_reply and re.fullmatch(AMOUNT, t.text):
             t.m.question = "budget"
             t.text = "at most " + t.text
-        t.delta, t.problem = constraints(t.text)
         t.text, ranking = RATED_RESTAURANT.subn("", t.text)
         t.by_rating = bool(ranking)
-        t.requested_foods = combined_order(t.text)
+        food = strip_bound_exclusion(t.text)
+        t.requested_foods = combined_order(food)
+        t.delta, t.problem = constraints(t.text, item_diets=mixed_lines(t.requested_foods))
+        if t.delta.get("exclude_allergens") and not t.problem:
+            t.text = food
         if not t.problem and re.search(r"\b(?:order|add|get|bring)\b", t.text) and re.search(
             r"\b(?:if|unless|either|or)\b", t.text
         ):
@@ -138,9 +143,11 @@ async def understand(state: Flow):
             # Without consent, preserve local availability checks. A provider may
             # interpret the whole request once but cannot authorize checkout.
             t.intent = None
-            if t.provider is None or all(router.course(term) for term in t.requested_foods):
+            if t.provider is None or " with " in t.text or all(router.course(term) for term in t.requested_foods):
                 t.intent = simple("search")
                 t.additions = food_lines(t.requested_foods)
+        elif not t.text and t.delta.get("exclude_allergens"):
+            t.intent = simple("limits")
         elif not t.intent:
             t.intent = deterministic(t.text)
     prior_allergy = t.m.unresolved_allergy
@@ -205,6 +212,9 @@ async def understand(state: Flow):
                 if t.intent:
                     t.recovery = True
                     return state
+            if re.search(r"\b(?:with|without)\b", t.text):
+                t.problem = "I can check listed dishes and allergens, but can’t verify custom ingredients. Which dish should I check?"
+                return state
             t.problem = "Enable AI chat for complex requests using synthetic demo details only. You can also name a dish, type ‘cart’ or browse Explore."
             return state
         get_stream_writer()({"type": "progress", "message": "Understanding your food request"})
@@ -254,7 +264,7 @@ def resolve(state: Flow):
     t.followup = m.question is not None
     i = t.intent
     if t.requested_foods:
-        if t.text.startswith(("show me ", "find me ")):
+        if t.text.startswith(("show ", "find ")):
             t.additions = ()
         if t.additions:
             t.requested_foods = tuple(line.query for line in t.additions)

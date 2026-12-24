@@ -8,7 +8,7 @@ from business_logic.recommendations import sweet
 
 from .prompts import sanitized
 from .schemas import SearchContext
-from .resolver import BUDGET_QUESTION, candidates, clean, light, order_body, target, tighten
+from .resolver import BUDGET_QUESTION, candidates, clean, light, line_diet, order_body, target, tighten
 from .responses import describe, reason, receipt
 
 YES = {"yes", "yes please", "confirm", "place this order", "confirm this amount", "haan", "haan ji"}
@@ -201,6 +201,11 @@ def after_refusal(t):
     if t.problem:
         clear(t)
         ask(t, t.problem, "budget" if t.problem == BUDGET_QUESTION else "restriction")
+        return
+    if not t.text and t.delta.get("exclude_allergens"):
+        clear(t)
+        names = ", ".join(t.m.limits["exclude_allergens"]).replace("_", " ")
+        t.answer = f"I’ll exclude {names} from this order. Your saved profile hasn’t changed."
         return
     if not t.intent or t.intent.intent == "unsupported":
         clear(t)
@@ -487,14 +492,18 @@ def combined_menu(t, data, choices):
     menus = {}
     for dish in choices:
         menus.setdefault(dish["restaurant_id"], []).append(dish)
-    terms = [course(term) or term for term in t.requested_foods[:8]]
+    lines = [line_diet(term) for term in t.requested_foods[:8]]
+    names = [food.partition(" with ")[0] for _, food in lines]
+    terms = [course(name) or name for name in names]
     patterns = [re.compile(rf"\b{re.escape(term.removesuffix('s'))}s?\b", re.I) for term in terms]
     found = {}
     best = None
     for menu in menus.values():
         selected = []
         for index, pattern in enumerate(patterns):
-            if terms[index] == "spicy":
+            if terms[index] in {"dish", "item"} and lines[index][0]:
+                matches = menu
+            elif terms[index] == "spicy":
                 matches = [d for d in menu if d["spice_level"] >= 4]
             elif terms[index] == "mild":
                 matches = [d for d in menu if d["spice_level"] <= 2 and not sweet(d["name"])]
@@ -506,11 +515,23 @@ def combined_menu(t, data, choices):
                 matches = [d for d in menu if sweet(d["name"])]
             else:
                 matches = [d for d in menu if pattern.search(d["name"])]
+            diet, food = lines[index]
+            if diet:
+                matches = [d for d in matches if d["veg_type"] == diet]
+            ingredient = food.partition(" with ")[2]
+            if ingredient:
+                # A broad allergen label such as dairy cannot prove the presence of cheese.
+                label = ingredient.removesuffix("s").replace(" ", "_")
+                matches = [d for d in matches if label in d["allergens"]
+                           or re.search(rf"\b{re.escape(ingredient)}\b", d["name"], re.I)]
             if matches:
                 found.setdefault(index, matches[0])
                 selected.append(min(matches, key=lambda d: Decimal(d["unit_price"])))
         if len(selected) != len(t.requested_foods):
             continue
+        if len(terms) == 1:
+            return offer(t, matches[:3], dict(operation="add", quantity=1),
+                         "These menu entries list the requested ingredient. Check the labels before choosing.")
         if not t.additions:
             t.answer = (t.prefix + " " + selected[0]["restaurant"] +
                         " has individual matches for each item. Your basket is unchanged.").strip()
@@ -547,6 +568,14 @@ def combined_menu(t, data, choices):
     bounds = " and ".join(v for v in (price, time) if v)
     explanation = (t.prefix + f" I couldn’t find one restaurant offering {detail} "
                    + (bounds or "under your limits") + ".").strip()
+    missing = [str(i + 1) for i in range(len(terms)) if i not in found]
+    if not found:
+        city = t.cart["destination"]["city"]
+        subject = "either item" if len(terms) == 2 else "the requested items"
+        explanation = (t.prefix + f" I couldn’t find {subject} in {city} "
+                       + (bounds or "under your limits") + ".").strip()
+    elif missing:
+        explanation += " No eligible match for item " + ", ".join(missing) + "."
     # MCP priced these as single additions. Never present them as a combined quote.
     unique = {d["dish_id"]: d for d in found.values()}
     if unique:

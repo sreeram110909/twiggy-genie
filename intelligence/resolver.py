@@ -45,7 +45,9 @@ DISH = r"\bd[0-9]{4}\b"
 
 def clean(text):
     normalized = " ".join(text.casefold().split()).strip(" .!?")
-    return re.sub(r"(?<=\d),(?=\d{3}\b)", "", normalized).replace("’", "'")
+    normalized = re.sub(r"(?<=\d),(?=\d{3}\b)", "", normalized).replace("’", "'")
+    # Handle spelling variants only in a first-person allergy declaration.
+    return re.sub(r"\b((?:i'm|i am) )all[a-z]{1,6}(?:gic|tic) (?:with|to) ", r"\1allergic to ", normalized)
 
 
 def number(value):
@@ -130,10 +132,30 @@ def verified_foods(text, lines):
     return tuple(line.query for line in lines)
 
 
+KNOWN = "(?:" + "|".join(ALLERGIES.values()) + ")"
+EXCLUSIONS = rf"{KNOWN}(?:(?:, | and | or | aur ){KNOWN})*"
+EXCLUSION_VERB = r"(?:(?:(?:i am|i'm) )?allergic to|without|with no|no|avoid|exclude|bina)"
+
+
 def strip_bound_exclusion(text):
-    known = "|".join(ALLERGIES.values())
-    # Strip only a complete recognized exclusion. Its binding limit is already saved.
-    return re.sub(rf",? (?:i am allergic to|without|no|bina) (?:{known})(?= (?:under|below|within|up to|at most) |$)", "", text)
+    """Only remove fully recognized clauses after recording their safety limits."""
+    text = re.sub(rf"^{EXCLUSION_VERB} {EXCLUSIONS}[,.] +", "", text)
+    return re.sub(rf"(?:,? |^){EXCLUSION_VERB} {EXCLUSIONS}(?= (?:under|below|within|up to|at most) |$)", "", text)
+
+
+def line_diet(term):
+    match = re.fullmatch(r"(veg(?:etarian)?|non[ -]?veg(?:etarian)?) (.+)", term)
+    if match:
+        return ("nonveg" if match[1].startswith("non") else "veg"), match[2]
+    return None, term
+
+
+def mixed_lines(terms):
+    lines = [line_diet(line.query) for line in food_lines(terms)]
+    return any(diet == "veg" for diet, _ in lines) and any(
+        diet == "nonveg" or (not diet and re.search(r"\b(chicken|mutton|fish|prawns?)\b", food))
+        for diet, food in lines
+    )
 
 
 # Restaurant ranking modifies discovery, never the dish name or purchase authority.
@@ -150,15 +172,16 @@ def combined_order(text):
     if header:
         body = body[header.end():]
     if not body:
-        match = re.match(r"^(?:i would like|i'd like|i want|please get|mujhe|can i get|show me|find me) (.+)$", text)
+        match = re.match(r"^(?:i would like|i'd like|i want|please get|mujhe|can i get|show(?: me)?|find(?: me)?) (.+)$", text)
         body = match[1] if match else ""
     if not body or body.startswith("from ") or re.search(
         r"\b(?:if|unless|instead|except|or|cancel|confirm|replace|remove)\b", body
     ):
         return ()
-    parts = re.split(r"\s*(?:,(?!\d)|\b(?:and|aur|plus|along with)\b)\s*", body)
-    if len(parts) < 2:
-        return ()
+    body = strip_bound_exclusion(body)
+    # Keep listed ingredients and delivery or price modifiers on their own line.
+    join = rf"with(?! (?:a budget|budget|extra|delivery|no|without)\b| {KNOWN}(?:$|,| and | under | within | below ))"
+    parts = re.split(rf"\s*(?:,(?!\d)|\b(?:and|aur|plus|along with|{join})\b)\s*", body)
     terms = []
     for part in parts:
         # Comma-separated restrictions describe the order, not extra dishes.
@@ -177,7 +200,8 @@ def combined_order(text):
     if (not header and len(terms) == 2 and terms[-1] in {"spicy", "mild", "light"}
             and not re.search(r"\b(?:and|aur|plus) (?:one|a|an|ek) ", body)):
         return ()
-    return tuple(terms) if len(terms) >= 2 else ()
+    ingredient = len(terms) == 1 and re.search(rf" with {KNOWN}$", terms[0])
+    return tuple(terms) if len(terms) >= 2 or ingredient else ()
 
 
 def checkout_request(text):
@@ -295,13 +319,16 @@ def unknown_exclusion(scope):
     return False
 
 
-def constraints(text):
+def constraints(text, *, item_diets=False):
     requested = {}
     problem = None
     diets = re.sub(r"non[ -]?veg(?:etarian)?", "nonveg", text)
     diets = re.sub(r"\bvegetarian\b", "veg", diets)
     mentioned = [d for d in DIETS if re.search(rf"\b{d}\b", diets)]
-    if len(mentioned) > 1 or re.search(
+    if item_diets and not re.search(r"\b(?:i am|i'm|only|strictly) (?:veg|jain)\b|[,;] *(?:veg|jain)\b", diets):
+        if "jain" in mentioned or "eggetarian" in mentioned:
+            problem = "Please specify which dishes need that dietary restriction."
+    elif len(mentioned) > 1 or re.search(
         r"\bveg\b.*\b(?:and|aur|plus)\b.*\b(?:chicken|mutton|fish|prawn)\b|"
         r"\b(?:chicken|mutton|fish|prawn)\b.*\b(?:and|aur|plus)\b.*\bveg\b", diets
     ):
@@ -315,22 +342,27 @@ def constraints(text):
                   lambda m: str(number(m[1]) * 100), text)
     if re.search(r"\bvegan\b", text):
         problem = "Vegan ingredients cannot be verified from these labels. Which supported restrictions should I use?"
-    negative = re.search(
-        r"allerg|without|exclude|avoid|\bno\b|[- ]free\b|nahi|bilkul|can't eat|\bbina\b|\bmat (?:daal|dal)", text
-    )
+    negative_pattern = r"allergic to|allerg|without|exclude|avoid|\bno\b|[- ]free\b|nahi|bilkul|can't eat|\bbina\b|\bmat (?:daal|dal)"
+    negative = re.search(negative_pattern, text)
     if negative:
         scope = (
             text[negative.start() :]
-            if negative[0] in {"without", "exclude", "avoid", "no", "bina", "can't eat"}
+            if negative[0] in {"without", "exclude", "avoid", "no", "bina", "can't eat", "allergic to"}
             else text
         )
+        # A new food clause after a complete allergy declaration starts a new scope.
+        clauses = re.split(r"[,.] +(?=i want |(?:please )?(?:order |get me |show |find |bring |add ))", scope)
+        scope = clauses[0]
+        for clause in clauses[1:]:
+            if marker := re.search(negative_pattern, clause):
+                scope += ", " + clause[marker.start():]
         exclusions = []
         for name, pattern in ALLERGIES.items():
             if re.search(rf"\b(?:{pattern})\b", scope):
                 exclusions.append(name)
         if exclusions:
             requested["exclude_allergens"] = sorted(exclusions)
-        if re.search(r"\bnuts?\b", re.sub(r"tree[ _-]?nuts?", "", text)):
+        if re.search(r"\bnuts?\b", re.sub(r"tree[ _-]?nuts?", "", scope)):
             problem = NUT_QUESTION
         elif not exclusions or unknown_exclusion(scope):
             problem = ALLERGY_QUESTION
