@@ -51,7 +51,11 @@ export type Offer = Dish & {
   basket_eta_minutes: number;
   issue?: string | null;
 };
-export type Choice = Offer & { restaurant_id: string; restaurant: string };
+export type Choice = Offer & {
+  restaurant_id: string;
+  restaurant: string;
+  restaurant_rating?: string;
+};
 export type Restaurant = {
   restaurant_id: string;
   name: string;

@@ -292,3 +292,27 @@ test("new bundle uses explicit limits, labels alternatives and retires stale off
   await page.getByLabel("Decline and close").click();
   await expect(page.locator(".tracking")).toHaveCount(0);
 });
+
+test("ranked course search uses the saved budget after profile changes", async ({ page }) => {
+  await account(page);
+  await send(page, "something spicy below 800");
+  await expect(page.locator(".choice-summary")).toContainText("₹800");
+  await page.goto("/profile");
+  await page.locator("[name=budget]").fill("5000");
+  await page.getByText("Veg + non-veg", { exact: true }).click();
+  await page.getByText("Save changes", { exact: true }).click();
+  await expect(page.getByText(/Saved. Review/)).toBeVisible();
+  await page.goto("/genie");
+  await send(page, "Get me a main course and dessert from the highest-rated restaurant that can deliver within 35 minutes.");
+  const basket = page.locator("aside .basket");
+  const summary = page.locator(".choice-summary");
+  await expect(summary).toContainText("a main course and a dessert");
+  await expect(summary).toContainText("₹5,000");
+  await expect(summary).toContainText("35 min");
+  await expect(basket).not.toContainText("Active limit");
+  await expect(basket).not.toContainText("₹800");
+  await expect(basket).toContainText("₹5,000");
+  await expect(page.locator(".option")).toHaveCount(2);
+  await expect(page.locator(".option").first()).toContainText("Rated");
+  await expect(basket).toContainText("Your cart is empty");
+});

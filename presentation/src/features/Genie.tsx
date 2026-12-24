@@ -372,7 +372,7 @@ function Decision({ g }: { g: Genie }) {
                 {t.quantity} × {d.name}
               </h3>
               <small>
-                {d.restaurant} · {diets[d.veg_type] || d.veg_type} · Spice{" "}
+                {d.restaurant}{d.restaurant_rating && " · Rated " + d.restaurant_rating + "/5"} · {diets[d.veg_type] || d.veg_type} · Spice{" "}
                 {d.spice_level}/5
               </small>
               <p>
