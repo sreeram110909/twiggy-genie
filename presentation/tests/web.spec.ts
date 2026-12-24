@@ -319,3 +319,27 @@ test("ranked course search uses the saved budget after profile changes", async (
   await expect(page.locator(".option").first()).toContainText("Rated");
   await expect(basket).toContainText("Your cart is empty");
 });
+
+test("explicit restrictions apply to Genie and Explore without changing Profile", async ({ page }) => {
+  await account(page, true);
+  await send(page, "Get me chicken biryani with icecream");
+  await expect(page.locator(".message").last()).toContainText("either item in Bengaluru");
+  await expect(page.locator("aside .basket")).toContainText("Your cart is empty");
+  await send(page, "Show rice with peanuts");
+  await expect(page.locator(".option").first()).toContainText("Peanut");
+  await send(page, "I’m allergic to peanuts");
+  await expect(page.locator(".message").last()).toContainText("exclude peanut");
+  await expect(page.locator(".option")).toHaveCount(0);
+  await page.goto("/restaurants/R001");
+  await expect(page.locator(".tile").first()).toBeVisible();
+  await expect(page.locator(".tile").filter({ hasText: "Lemon Rice" })).toHaveCount(0);
+  await page.goto("/profile");
+  await expect(page.locator("[name=allergens]:checked")).toHaveCount(0);
+  await expect(page.locator("[name=budget]")).toHaveValue("500");
+  await expect(page.locator("[name=diet]:checked")).toHaveValue("nonveg");
+  await page.goto("/genie");
+  await send(page, "Order a vegetarian dish with a non-vegetarian dish without soy");
+  await expect(page.locator(".approval .review-item")).toHaveCount(2);
+  await page.getByLabel("Decline and close").click();
+  await expect(page.locator(".message").last()).toContainText("Confirmation declined.");
+});

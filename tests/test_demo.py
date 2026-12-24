@@ -116,6 +116,7 @@ async def test_two_fresh_guests(demo, app):
         a = (await demo.get("/api/profile")).json()
         b = (await other.get("/api/profile")).json()
         assert a["addresses"][0]["id"] != b["addresses"][0]["id"]
+        assert a["diet"] == "nonveg" and not a["allergens"] and a["budget"] == "500"
         assert (await demo.patch("/api/profile", json={"budget": 600})).status_code == 200
         assert (await other.get("/api/profile")).json() == b
         first = await send(demo, "add D2114")

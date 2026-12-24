@@ -125,7 +125,7 @@ async def demo(form: Consent, request: Request, response: Response):
     # Preserve the three-flag contract for existing non-browser clients.
     setup = form.setup
     raw = await state.identity.start_demo(
-        setup.stored() if setup else dict(diet="veg", allergens=["peanut"], budget_paise=50000),
+        setup.stored() if setup else dict(diet="nonveg", allergens=[], budget_paise=50000),
         setup.model_dump(include={"city", "latitude", "longitude"}) if setup else
         dict(city="Bengaluru", latitude="12.975", longitude="77.558"),
     )
