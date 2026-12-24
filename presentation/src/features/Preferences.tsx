@@ -139,10 +139,10 @@ export function Location({
     </>
   );
 }
-export function PreferencesFields({ profile }: { profile?: Preferences }) {
+export function PreferencesFields({ profile, disabled }: { profile?: Preferences; disabled?: boolean }) {
   return (
     <>
-      <fieldset>
+      <fieldset disabled={disabled}>
         <legend>Your diet</legend>
         <div className="chips">
           {Object.entries(menus).map(([k, v]) => (
@@ -160,7 +160,7 @@ export function PreferencesFields({ profile }: { profile?: Preferences }) {
           ))}
         </div>
       </fieldset>
-      <fieldset>
+      <fieldset disabled={disabled}>
         <legend>Exclude allergens (optional)</legend>
         <div className="chips">
           {allergens.map((k) => (
@@ -186,6 +186,7 @@ export function PreferencesFields({ profile }: { profile?: Preferences }) {
           min="0"
           step=".01"
           name="budget"
+          disabled={disabled}
           placeholder="Enter amount"
           inputMode="decimal"
           defaultValue={profile?.budget ?? ""}

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router";
 import { ChevronRight, LogOut, Plug, KeyRound } from "lucide-react";
 import { api, errorText } from "../api/client";
@@ -64,13 +64,24 @@ export function ProfilePage({ g }: { g: Genie }) {
     [saved, done] = useState(""),
     [pending, busy] = useState(false);
   const [address, select] = useState<string>();
+  const [savingPreferences, setPreferencesTarget] = useState(false);
+  const feedback = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!pending && (saved || error))
+      feedback.current?.scrollIntoView({ block: "nearest" });
+  }, [pending, saved, error]);
+  function clearFeedback() {
+    report("");
+    done("");
+  }
   const current = g.profile.addresses.find((a) => a.id === address);
   async function save(path: string, body: () => unknown, method = "PATCH") {
     busy(true);
-    report("");
-    done("");
+    setPreferencesTarget(path === "/profile");
+    clearFeedback();
     try {
       await api(path, body(), method);
+      await g.reload();
       if (path === "/profile") g.setTaste(undefined);
       select(undefined);
       done("Saved. Review your basket with your updated preferences.");
@@ -81,10 +92,14 @@ export function ProfilePage({ g }: { g: Genie }) {
           : errorText(e),
       );
     } finally {
-      await g.reload();
       busy(false);
     }
   }
+  const result = !pending && (error || saved) && (
+    <p ref={feedback} role={error ? "alert" : "status"} className={error ? undefined : "notice"}>
+      {error || saved}
+    </p>
+  );
   const locked = pending || g.busy || g.snapshot.conversation.recovery_required;
   return (
     <div className="stack">
@@ -93,12 +108,6 @@ export function ProfilePage({ g }: { g: Genie }) {
         <p className="notice">
           Use sample details only. This profile belongs to your temporary
           session.
-        </p>
-      )}
-      {error && <p role="alert">{error}</p>}
-      {saved && (
-        <p className="notice" role="status">
-          {saved}
         </p>
       )}
       <section className="card stack">
@@ -159,9 +168,11 @@ export function ProfilePage({ g }: { g: Genie }) {
             Add address
           </button>
         )}
+        {!savingPreferences && result}
       </section>
       <form
         className="card"
+        onChange={clearFeedback}
         key={g.profile.profile_version}
         onSubmit={(e) => {
           e.preventDefault();
@@ -172,12 +183,13 @@ export function ProfilePage({ g }: { g: Genie }) {
           }));
         }}
       >
-        <PreferencesFields profile={g.profile} />
+        <PreferencesFields profile={g.profile} disabled={pending} />
         <button className="button self-start" disabled={locked}>
-          Save changes
+          {pending && savingPreferences ? "Saving…" : "Save changes"}
         </button>
+        {savingPreferences && result}
       </form>
-      <section className="card stack">
+      <section className="card stack" onChange={clearFeedback}>
         <h2>Explore preferences</h2>
         <p>
           Use Save changes above to keep your ranking preferences for Explore

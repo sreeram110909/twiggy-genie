@@ -211,3 +211,36 @@ test("unavailable bundle leaves the cart empty and offers selectable individual 
   await page.getByLabel("Decline and close").click();
   await expect(page.locator(".tracking")).toHaveCount(0);
 });
+
+test("profile saves stay visible after scrolling and persist after reload", async ({ page }) => {
+  await account(page);
+  await page.goto("/profile");
+  const saved = page.getByText(/Saved. Review/);
+  const budget = page.locator("[name=budget]");
+  const save = page.getByRole("button", { name: "Save changes" });
+  for (const width of [1470, 390]) {
+    await page.setViewportSize({ width, height: 835 });
+    const mixed = width === 390;
+    const value = mixed ? "5000" : "600.25";
+    await page.getByText(mixed ? "Veg + non-veg" : "Jain", { exact: true }).click();
+    await page.getByText("Peanut", { exact: true }).click();
+    await budget.fill(value);
+    await save.evaluate((button) => button.scrollIntoView({ block: "center" }));
+    await save.click();
+    await expect(saved).toBeInViewport({ ratio: 0.99 });
+    await budget.fill("1000");
+    await expect(saved).toHaveCount(0);
+    await page.reload();
+    await expect(budget).toHaveValue(value);
+    await expect(page.locator("[name=diet]:checked")).toHaveValue(mixed ? "nonveg" : "jain");
+    await expect(page.locator("[value=peanut]")).toBeChecked({ checked: !mixed });
+  }
+  await page.route("**/api/profile", (route) =>
+    route.request().method() === "PATCH" ? route.abort() : route.continue(),
+  );
+  await budget.fill("800");
+  await save.click();
+  await expect(page.getByRole("alert")).toBeInViewport({ ratio: 0.99 });
+  await expect(saved).toHaveCount(0);
+  await expect(budget).toHaveValue("800");
+});
