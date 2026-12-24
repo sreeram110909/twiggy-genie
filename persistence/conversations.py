@@ -35,7 +35,7 @@ async def snapshot(db, row):
                 context.update(limits=limits, filters={}, last_search=None)
             if messages and messages[-1].get("role") == "assistant":
                 messages = [*messages[:-1], dict(messages[-1], text=(
-                    "Your profile changed. Search again for choices that fit your saved preferences."
+                    "Your profile changed. Search again for choices that fit your updated profile."
                 ))]
     return dict(
         state=state,

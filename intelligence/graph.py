@@ -44,8 +44,7 @@ class Turn:
     call: Callable
     persist: Callable
     read_usual: Callable | None = None
-    read_taste: Callable | None = None
-    taste: dict | None = None
+    read_profile_version: Callable | None = None
     profile_version: int | None = None
     usual_dish: str | None = None
     metrics: list = field(default_factory=list)
@@ -366,8 +365,8 @@ async def execute(state: Flow):
     label = "Withdrawing the confirmation" if "decline_confirmation_id" in t.args else LABELS[name]
     emit(dict(type="tool_started", tool=name, message=label))
     start = monotonic()
-    if name in {"search_restaurants", "get_menu"} and t.read_taste and t.taste is None and not t.choice:
-        t.taste, t.profile_version = await t.read_taste()
+    if name in {"search_restaurants", "get_menu"} and t.read_profile_version and t.profile_version is None and not t.choice:
+        t.profile_version = await t.read_profile_version()
     data = await t.call(name, t.args)
     elapsed = round((monotonic() - start) * 1000)
     emit(dict(type="tool_finished", tool=name, status=data["status"], ms=elapsed))

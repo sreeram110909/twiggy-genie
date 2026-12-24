@@ -604,7 +604,6 @@ def discovered(t, data):
         alternative_for=p.get("alternative_for"),
         category=p.get("category"),
         fast=p.get("fast"),
-        taste=t.taste,
         limit=None if t.by_rating or t.requested_foods or p.get("family") or t.skip_offers else 5,
     )
     if t.by_rating:

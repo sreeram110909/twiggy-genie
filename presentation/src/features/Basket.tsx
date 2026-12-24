@@ -5,11 +5,10 @@ import {
   Compass,
   Minus,
   Plus,
-  Pencil,
   Trash2,
 } from "lucide-react";
 import { Food } from "../components/Brand";
-import { menus, label } from "./Preferences";
+import { label } from "./Preferences";
 import { money, remaining } from "../lib/money";
 import type { Genie } from "./useGenie";
 import type { Issue, Line } from "../api/contracts";
@@ -77,13 +76,7 @@ export function Stepper({
 export function Basket({ g, close }: { g: Genie; close: () => void }) {
   const { cart: c, conversation: t } = g.snapshot;
   const limits = g.snapshot.effective_limits;
-  const hasRequest =
-    Object.keys(t.limits).length > 0 || t.filters.min_spice != null || t.filters.max_spice != null;
-  const {
-    max_total: max,
-    strict_total: strict,
-    exclude_allergens: excluded,
-  } = limits;
+  const { max_total: max, strict_total: strict } = limits;
   const navigate = useNavigate();
   const disabled = g.busy || t.recovery_required;
   function quantity(line: Line, value: number) {
@@ -161,53 +154,10 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
           ))}
         </>
       )}
-      {hasRequest && (
-        <>
-          <hr />
-          <div className="row">
-            <h3>Your request</h3>
-            <Link aria-label="Change preferences" to="/profile" onClick={close}>
-              <Pencil size={18} />
-            </Link>
-          </div>
-        </>
-      )}
-      {(c.items.length > 0 || hasRequest) && (
+      {c.items.length > 0 && (
         <dl>
-          {c.items.length > 0 && (
-            <>
-              <dt>Delivery</dt>
-              <dd>{c.eta_minutes} min</dd>
-            </>
-          )}
-          {hasRequest && (
-            <>
-              <dt>Diet</dt>
-              <dd>{menus[limits.diet]}</dd>
-              <dt>Exclude</dt>
-              <dd>{excluded.map(label).join(", ") || "None selected"}</dd>
-              <dt>Profile budget</dt>
-              <dd>{money(g.profile.budget)}</dd>
-              {limits.max_eta_minutes != null && (
-                <>
-                  <dt>Time limit</dt>
-                  <dd>{limits.max_eta_minutes} min</dd>
-                </>
-              )}
-              {t.filters.max_spice != null && (
-                <>
-                  <dt>Search spice</dt>
-                  <dd>At most {t.filters.max_spice}/5</dd>
-                </>
-              )}
-              {t.filters.min_spice != null && (
-                <>
-                  <dt>Search spice</dt>
-                  <dd>At least {t.filters.min_spice}/5</dd>
-                </>
-              )}
-            </>
-          )}
+          <dt>Delivery</dt>
+          <dd>{c.eta_minutes} min</dd>
         </dl>
       )}
       {c.items.length ? (

@@ -64,16 +64,17 @@ async def test_browse_verb_cannot_auto_add(chat):
 
 
 @pytest.mark.anyio
-async def test_private_ranking_after_eligibility(chat, app):
+async def test_legacy_taste_data_cannot_reorder_eligible_dishes(chat, app):
     from intelligence.resolver import simple
     async def search(text, state, metrics):
         return simple("search")
     app.state.providers.interpret = search
-    taste = dict(likes="Chicken, Dosa", dislikes="Chaat", spice="2")
+    before = await chat.send("show me lunch")
+    taste = dict(likes="Chicken, Dosa", dislikes=before["options"][0]["name"], spice="2")
     response = await chat.http.patch("/api/profile", json={"taste": taste})
     assert response.status_code == 200
     result = await chat.send("show me lunch")
-    assert "Dosa" in result["options"][0]["name"]
+    assert result["options"] == before["options"]
     assert all(d["veg_type"] == "veg" and "peanut" not in d["allergens"] for d in result["options"])
 
 

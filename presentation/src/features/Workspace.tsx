@@ -7,7 +7,6 @@ import {
   MessageCircle,
   MapPin,
   ShoppingBag,
-  SlidersHorizontal,
   ReceiptText,
   X,
 } from "lucide-react";
@@ -136,10 +135,6 @@ export function Workspace({ session }: { session: AccessState }) {
                   </small>
                 )}
               </div>
-              <Link className="pill" to="/profile">
-                <SlidersHorizontal size={16} />
-                Preferences
-              </Link>
             </div>
           )}
           {!isChat && g.error && <p role="alert">{g.error}</p>}

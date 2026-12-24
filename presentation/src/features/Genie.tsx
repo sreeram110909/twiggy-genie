@@ -10,7 +10,6 @@ import {
   TriangleAlert,
   IndianRupee,
   Leaf,
-  History,
   Flame,
   MessageCircleMore,
   CodeXml,
@@ -476,7 +475,7 @@ function Greeting({ g }: { g: Genie }) {
         </Link>
       </div>
       <div className="suggestions">
-        {[...chips, { Icon: History, text: "My usual", draft: "my usual" }].map(
+        {chips.map(
           ({ Icon, text, draft }) => (
             <button
               key={text}

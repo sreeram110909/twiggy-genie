@@ -143,7 +143,7 @@ export function PreferencesFields({ profile, disabled }: { profile?: Preferences
   return (
     <>
       <fieldset disabled={disabled}>
-        <legend>Your diet</legend>
+        <legend>Dietary restrictions</legend>
         <div className="chips">
           {Object.entries(menus).map(([k, v]) => (
             <label key={k}>
@@ -161,7 +161,7 @@ export function PreferencesFields({ profile, disabled }: { profile?: Preferences
         </div>
       </fieldset>
       <fieldset disabled={disabled}>
-        <legend>Exclude allergens (optional)</legend>
+        <legend>Food allergens to exclude</legend>
         <div className="chips">
           {allergens.map((k) => (
             <label key={k}>
@@ -180,7 +180,7 @@ export function PreferencesFields({ profile, disabled }: { profile?: Preferences
         Check listed allergens. Cross-contact information is unavailable.
       </small>
       <label>
-        Whole cart budget (₹) · Optional
+        Default budget (₹) · Optional
         <input
           type="number"
           min="0"

@@ -460,7 +460,7 @@ def light(name):
     return bool(re.search(r"salad|khichdi|idli|upma|sprouts|bhel", name, re.I))
 
 
-def candidates(result, filters, query=None, *, alternative_for=None, category=None, fast=False, taste=None, limit=5):
+def candidates(result, filters, query=None, *, alternative_for=None, category=None, fast=False, limit=5):
     """Preserve existing MCP rank. Never include blocked menu rows."""
     term = (query or "").strip().casefold()
     choices = []
@@ -496,23 +496,6 @@ def candidates(result, filters, query=None, *, alternative_for=None, category=No
     if category == "light":
         # A culinary suggestion only. There are no calorie labels in v1.
         choices = [d for d in choices if light(d["name"])]
-    if taste:
-        # Stable preference ranking only after eligibility. Explicit priorities win below.
-        cuisine = {r["restaurant_id"]: r.get("cuisine", "") for r in result["restaurants"]}
-        likes, dislikes = (
-            [v.strip() for v in taste[key].casefold().split(",") if v.strip()]
-            for key in ("likes", "dislikes")
-        )
-
-        def rank(item):
-            text = (item["name"] + " " + cuisine[item["restaurant_id"]]).casefold()
-            return (
-                any(v in text for v in dislikes),
-                not any(v in text for v in likes),
-                abs(item["spice_level"] - int(taste["spice"])) if taste["spice"] else 0,
-            )
-
-        choices.sort(key=rank)
     if fast:
         choices.sort(key=lambda d: d["basket_eta_minutes"])
     if alternative_for:

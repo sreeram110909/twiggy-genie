@@ -3,12 +3,11 @@ import { Link, useNavigate } from "react-router";
 import { ArrowLeft, ArrowRight, Eye, EyeOff } from "lucide-react";
 import { Brand, Mark, Credits } from "../components/Brand";
 import { api, errorText } from "../api/client";
-import {
-  Location,
-  PreferencesFields,
-  addressData,
-  prefData,
-} from "./Preferences";
+import { Location, addressData } from "./Preferences";
+
+// The API calls an unrestricted menu "nonveg". Budget defaults on the server.
+const openMenu = { diet: "nonveg", allergens: [] };
+
 
 function Password({ confirm = false }) {
   const [show, toggle] = useState(false);
@@ -89,7 +88,7 @@ export function Access({
       if (demo) {
         const { city, latitude, longitude } = addressData(data);
         await api("/auth/demo", {
-          setup: { ...prefData(data), city, latitude, longitude },
+          setup: { ...openMenu, city, latitude, longitude },
           eligible_adult_in_india: data.has("adult"),
           synthetic_only: data.has("synthetic"),
           accept_provider_processing: data.has("processing"),
@@ -106,7 +105,7 @@ export function Access({
         if (signup) {
           await api("/auth/signup", {
             ...login,
-            ...prefData(data),
+            ...openMenu,
             address: addressData(data),
           });
           created = true;
@@ -163,7 +162,6 @@ export function Access({
             <section className="stack">
               <h1>Try Genie</h1>
               <Location sampleOnly />
-              <PreferencesFields />
             </section>
             <section className="stack privacy">
               <Mark />
@@ -203,19 +201,19 @@ export function Access({
                 <span className={!credentials ? "current" : ""}>1</span>Account{" "}
                 <hr />
                 <span className={credentials ? "current" : ""}>2</span>
-                Preferences
+                Delivery
               </div>
             )}
             <h1>
               {signup
                 ? credentials
-                  ? "How do you eat?"
+                  ? "Where should we deliver?"
                   : "Let’s get started."
                 : "Welcome back."}
             </h1>
             <p>
               {signup
-                ? "Genie checks your choices before adding a dish."
+                ? "Set dietary restrictions, allergens and your budget in Profile."
                 : "Pick up where you left off with Genie."}
             </p>
             <Mark />
@@ -224,15 +222,12 @@ export function Access({
             <h2>
               {signup
                 ? credentials
-                  ? "Your preferences"
+                  ? "Delivery address"
                   : "Create account"
                 : "Sign in"}
             </h2>
             {credentials ? (
-              <>
-                <Location />
-                <PreferencesFields />
-              </>
+              <Location />
             ) : (
               <>
                 <label>

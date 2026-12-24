@@ -20,7 +20,7 @@ import { amount, money } from "../lib/money";
 import { DishPicture } from "./DishPicture";
 import { Food, photo } from "../components/Brand";
 import type { Genie } from "./useGenie";
-import { label, diets, menus } from "./Preferences";
+import { label, diets } from "./Preferences";
 import { Stepper, IssueText } from "./Basket";
 type Filters = Bound & {
   max_price?: number;
@@ -108,31 +108,19 @@ export function Discovery({ g }: { g: Genie }) {
         : api<Results>("/restaurants/search", criteria, "POST", signal),
   });
   const groups = result.data?.restaurants ?? [];
-  const all = groups.flatMap((r) => r.dishes.map((d) => ({ r, d })));
-  const matches = (raw: string, text: string) =>
-    raw
-      .toLowerCase()
-      .split(",")
-      .some((word) => word.trim() && text.includes(word.trim()));
+  const all = groups.flatMap((r) => r.dishes
+    .filter((d) => d.issue !== "diet_conflict" && d.issue !== "allergen_conflict")
+    .map((d) => ({ r, d })));
   const seen = new Set<string>();
   const ranked = all
     .map(({ r, d }) => {
-      const text = (d.name + " " + r.cuisine).toLowerCase();
-      const score =
-        (matches(g.profile.taste.dislikes, text)
-          ? -20
-          : matches(g.profile.taste.likes, text)
-            ? 20
-            : 0) -
-        (g.profile.taste.spice ? Math.abs(d.spice_level - Number(g.profile.taste.spice)) : 0);
       const key = d.name.split(" (")[0];
       const fresh = !seen.has(key);
       seen.add(key);
-      return { r, d, score, fresh, hasPhoto: !!photo(d.name) };
+      return { r, d, fresh, hasPhoto: !!photo(d.name) };
     })
     .sort(
       (a, b) =>
-        b.score - a.score ||
         Number(b.hasPhoto) - Number(a.hasPhoto) ||
         Number(b.fresh) - Number(a.fresh) ||
         a.d.basket_eta_minutes - b.d.basket_eta_minutes,
@@ -273,15 +261,9 @@ export function Discovery({ g }: { g: Genie }) {
                 : ""}
               Manual ordering uses no credits
             </span>
-            <Link to="/profile">
-              {menus[g.snapshot.effective_limits.diet]} ·{" "}
-              {g.snapshot.effective_limits.exclude_allergens.length
-                ? "Excluding " +
-                  g.snapshot.effective_limits.exclude_allergens
-                    .map(label)
-                    .join(", ")
-                : "Check listed allergens"}
-            </Link>
+            {g.snapshot.effective_limits.exclude_allergens.length > 0 && (
+              <span>Excluding {g.snapshot.effective_limits.exclude_allergens.map(label).join(", ")}</span>
+            )}
           </div>
           {!rid && (
             <>

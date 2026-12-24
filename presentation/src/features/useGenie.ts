@@ -55,7 +55,6 @@ export function useGenie(session: AccessState) {
   const optedIn = session.account_kind === "demo" || aiConsent;
   const aiReady = optedIn && session.inference_status === "available";
   const [review, setReview] = useState(true);
-  const [draftTaste, setTaste] = useState<Profile["taste"]>();
   const [live, update] = useReducer(reduce, empty),
     [pending, setPending] = useState("");
   const [history, remember] = useState<Map<number, RecordTurn>>(new Map());
@@ -191,9 +190,6 @@ export function useGenie(session: AccessState) {
     aiConsent, setAiConsent, aiReady,
     review,
     setReview,
-    taste: draftTaste ?? profile.data?.taste ?? { likes: "", dislikes: "", spice: "" },
-    draftTaste,
-    setTaste,
     profile: profile.data!,
     snapshot: state!,
     loading: profile.isPending || snapshot.isPending,

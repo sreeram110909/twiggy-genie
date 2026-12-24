@@ -9,7 +9,6 @@ import {
   PreferencesFields,
 } from "./Preferences";
 import type { Genie } from "./useGenie";
-import { money } from "../lib/money";
 import { Credits } from "../components/Brand";
 
 export function Account({ g }: { g: Genie }) {
@@ -83,9 +82,8 @@ export function ProfilePage({ g }: { g: Genie }) {
     try {
       await api(path, body(), method);
       await g.reload();
-      if (path === "/profile") g.setTaste(undefined);
       select(undefined);
-      done("Saved. Review your basket with your updated preferences.");
+      done("Saved. Review your basket with your updated profile.");
     } catch (e) {
       report(
         e instanceof Error && e.message.startsWith("Enter ")
@@ -178,73 +176,15 @@ export function ProfilePage({ g }: { g: Genie }) {
         onSubmit={(e) => {
           e.preventDefault();
           const form = new FormData(e.currentTarget);
-          void save("/profile", () => ({
-            ...prefData(form),
-            ...(g.draftTaste && { taste: g.draftTaste }),
-          }));
+          void save("/profile", () => prefData(form));
         }}
       >
         <PreferencesFields profile={g.profile} disabled={pending} />
-        {Object.keys(g.snapshot.conversation.limits).length > 0 && (
-          <small>
-            Current order · {g.snapshot.effective_limits.strict_total ? "Under " : "Up to "}
-            {money(g.snapshot.effective_limits.max_total)}
-            {g.snapshot.effective_limits.max_eta_minutes != null &&
-              " · Within " + g.snapshot.effective_limits.max_eta_minutes + " min"}
-          </small>
-        )}
         <button className="button self-start" disabled={locked}>
           {pending && savingPreferences ? "Saving…" : "Save changes"}
         </button>
         {savingPreferences && result}
       </form>
-      <section className="card stack" onChange={clearFeedback}>
-        <h2>Explore preferences</h2>
-        <p>
-          Use Save changes above to keep your ranking preferences for Explore
-          and Genie. Diet and allergy checks always apply.
-        </p>
-        <label>
-          Likes
-          <input
-            disabled={locked}
-            maxLength={100}
-            placeholder="Dishes or cuisines, separated by commas"
-            value={g.taste.likes}
-            onChange={(e) => g.setTaste({ ...g.taste, likes: e.target.value })}
-          />
-        </label>
-        <label>
-          Dislikes
-          <input
-            maxLength={100}
-            disabled={locked}
-            placeholder="Dish names to show last"
-            value={g.taste.dislikes}
-            onChange={(e) =>
-              g.setTaste({ ...g.taste, dislikes: e.target.value })
-            }
-          />
-        </label>
-        <label>
-          Preferred spice
-          <select
-            disabled={locked}
-            value={g.taste.spice}
-            onChange={(e) => g.setTaste({ ...g.taste, spice: e.target.value })}
-          >
-            <option value="">No preference</option>
-            {[1, 2, 3, 4, 5].map((level) => (
-              <option key={level} value={level}>
-                {level} / 5
-              </option>
-            ))}
-          </select>
-        </label>
-        <Link className="pill self-start" to="/explore">
-          Explore menu
-        </Link>
-      </section>
       <section className="card small-account">
         <Account g={g} />
       </section>

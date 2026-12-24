@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-async function account(page: Page) {
+async function account(page: Page, useDefaults = false) {
   await page.goto("/signup");
   const password = randomUUID();
   await page.getByLabel("Username").fill("sample_" + randomUUID().slice(0, 10));
@@ -8,12 +8,22 @@ async function account(page: Page) {
   await page.locator("[name=confirm]").fill(password);
   await page.getByText("Continue", { exact: true }).click();
   await expect(page.locator("[name=city]")).toHaveValue("");
-  await expect(page.locator("[name=budget]")).toHaveValue("");
+  await expect(page.locator("[name=budget],[name=diet],[name=allergens]")).toHaveCount(0);
   await expect(page.locator("input:checked")).toHaveCount(0);
   await page.locator("[name=city]").selectOption("Bengaluru");
+  await page.getByText("Save and open Genie").click();
+  await expect(page.locator(".greeting")).toBeVisible();
+  await expect(page.getByText("Preferences", { exact: true })).toHaveCount(0);
+  if (useDefaults) return;
+  await page.goto("/profile");
+  await expect(page.locator("[name=budget]")).toHaveValue("500");
+  await expect(page.locator("[name=diet]:checked")).toHaveValue("nonveg");
+  await expect(page.locator("[name=allergens]:checked")).toHaveCount(0);
   await page.getByText("Vegetarian", { exact: true }).click();
   await page.locator("[name=budget]").fill("3000");
-  await page.getByText("Save and open Genie").click();
+  await page.getByText("Save changes", { exact: true }).click();
+  await expect(page.getByText(/Saved. Review/)).toBeVisible();
+  await page.goto("/genie");
   await expect(page.locator(".greeting")).toBeVisible();
 }
 async function send(page: Page, text: string) {
@@ -122,17 +132,10 @@ test("saved diet, filters, and mixed cart work without live AI", async ({
   await expect(page.locator("[name=diet][value=nonveg]")).toBeChecked();
   await expect(page.locator("[value=peanut]")).toBeChecked();
   await expect(page.locator("[name=budget]")).toHaveValue("700.05");
-  await page.getByLabel("Likes", { exact: true }).fill("Dosa");
-  await page.getByLabel("Dislikes", { exact: true }).fill("Rasmalai");
-  await page.getByLabel("Preferred spice").selectOption("3");
-  await page.getByText("Save changes", { exact: true }).click();
-  await expect(page.getByText(/Saved. Review/)).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel("Likes", { exact: true })).toHaveValue("Dosa");
-  await expect(page.getByLabel("Dislikes", { exact: true })).toHaveValue("Rasmalai");
-  await expect(page.getByLabel("Preferred spice")).toHaveValue("3");
+  for (const label of ["Likes", "Dislikes", "Preferred spice"]) {
+    await expect(page.getByLabel(label, { exact: true })).toHaveCount(0);
+  }
   await page.locator("nav").getByText("Explore").click();
-  await expect(page.locator(".tile h3").first()).toContainText("Dosa");
   const search = page.getByLabel("Search", { exact: true });
   const cart = page.locator("aside .basket");
   for (const [id, name] of [
@@ -251,9 +254,9 @@ test("new bundle uses explicit limits, labels alternatives and retires stale off
   const basket = page.locator("aside .basket");
   await expect(page.locator(".choice-summary")).toContainText("₹800");
   await expect(basket).not.toContainText("Active limit");
-  await expect(basket).toContainText("35 min");
-  await expect(basket).toContainText("Profile budget");
-  await expect(basket).toContainText("₹3,000");
+  await expect(page.locator(".choice-summary")).toContainText("35 min");
+  await expect(basket).not.toContainText("Profile budget");
+  await expect(basket).not.toContainText("Your request");
   await page.goto("/profile");
   const budget = page.locator("[name=budget]");
   await budget.fill("5000");
@@ -269,7 +272,7 @@ test("new bundle uses explicit limits, labels alternatives and retires stale off
   await expect(summary.locator(".message")).toBeInViewport();
   await expect(summary).toContainText("separate one-portion alternatives");
   await expect(summary).toContainText("₹5,000");
-  await expect(basket).toContainText("40 min");
+  await expect(summary).toContainText("40 min");
   await expect(basket).not.toContainText("35 min");
   await expect(basket).not.toContainText("₹800");
   await expect(basket).not.toContainText("At least 4/5");
@@ -311,7 +314,7 @@ test("ranked course search uses the saved budget after profile changes", async (
   await expect(summary).toContainText("35 min");
   await expect(basket).not.toContainText("Active limit");
   await expect(basket).not.toContainText("₹800");
-  await expect(basket).toContainText("₹5,000");
+  await expect(basket).not.toContainText("Your request");
   await expect(page.locator(".option")).toHaveCount(2);
   await expect(page.locator(".option").first()).toContainText("Rated");
   await expect(basket).toContainText("Your cart is empty");
