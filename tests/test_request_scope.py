@@ -238,7 +238,7 @@ async def test_with_modifiers_are_not_extra_dishes(text):
     assert not combined_order(text)
 
 
-@pytest.mark.parametrize("text", ["I am allergic to dairy", "I'm allergic with milk", "I am allarrytic with dairy"])
+@pytest.mark.parametrize("text", ["I am allergic to dairy", "I have a milk allergy", "I'm allergic with milk", "I am allarrytic with dairy"])
 async def test_declared_allergy_blocks_later_offers_and_explore(chat, text):
     result = await chat.send(text, ai_consent=False)
     assert result["limits"]["exclude_allergens"] == ["dairy"]
@@ -259,6 +259,7 @@ async def test_unknown_allergy_blocks_suggestions(chat):
 
 @pytest.mark.parametrize("message", [
     "Order one vegetarian dish with one non-vegetarian dish under 1500",
+    "Get me one veg with one nonveg",
     "Get me a veg masala dosa with Chettinad chicken without milk and soy",
     "I'm allergic to soy, get me a vegetarian dosa with Chettinad chicken",
 ])
@@ -316,3 +317,17 @@ async def test_allergy_after_offer_invalidates_choice_and_stale_checkout(chat):
     assert "place_order" not in chat.tools()
     assert not (await chat.send("checkout", ai_consent=False))["preview"]
     assert (await chat.http.get("/api/profile")).json()["allergens"] == []
+
+
+async def test_combined_ingredient_evidence_requires_every_label(chat):
+    result = await chat.send("Show me something with gluten and tree nuts", ai_consent=False)
+    assert result["options"] and not result["preview"]
+    assert all({"tree_nut", "gluten"} <= set(item["allergens"]) for item in result["options"])
+
+
+async def test_explicit_new_dishes_after_an_unanswered_question(chat):
+    await chat.send("show something spicy within 25 minutes", ai_consent=False)
+    await chat.send("could you find a different surprise tomorrow instead?", ai_consent=False)
+    result = await chat.send("Order idli sambar with medu vada", ai_consent=False)
+    assert result["preview"] and "max_eta_minutes" not in result["limits"]
+    assert len(result["preview"]["cart"]["items"]) == 2

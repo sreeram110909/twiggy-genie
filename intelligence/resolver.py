@@ -46,6 +46,7 @@ DISH = r"\bd[0-9]{4}\b"
 def clean(text):
     normalized = " ".join(text.casefold().split()).strip(" .!?")
     normalized = re.sub(r"(?<=\d),(?=\d{3}\b)", "", normalized).replace("’", "'")
+    normalized = re.sub(r"^i have (?:an? )?(.+?) allerg(?:y|ies)$", r"i am allergic to \1", normalized)
     # Handle spelling variants only in a first-person allergy declaration.
     return re.sub(r"\b((?:i'm|i am) )all[a-z]{1,6}(?:gic|tic) (?:with|to) ", r"\1allergic to ", normalized)
 
@@ -144,9 +145,9 @@ def strip_bound_exclusion(text):
 
 
 def line_diet(term):
-    match = re.fullmatch(r"(veg(?:etarian)?|non[ -]?veg(?:etarian)?) (.+)", term)
+    match = re.fullmatch(r"(veg(?:etarian)?|non[ -]?veg(?:etarian)?)(?: (.+))?", term)
     if match:
-        return ("nonveg" if match[1].startswith("non") else "veg"), match[2]
+        return ("nonveg" if match[1].startswith("non") else "veg"), match[2] or "dish"
     return None, term
 
 
@@ -178,9 +179,9 @@ def combined_order(text):
         r"\b(?:if|unless|instead|except|or|cancel|confirm|replace|remove)\b", body
     ):
         return ()
-    body = strip_bound_exclusion(body)
+    body = strip_bound_exclusion(body).removesuffix(" and")
     # Keep listed ingredients and delivery or price modifiers on their own line.
-    join = rf"with(?! (?:a budget|budget|extra|delivery|no|without)\b| {KNOWN}(?:$|,| and | under | within | below ))"
+    join = rf"with(?! (?:a budget|budget|extra|delivery|no|without)\b| {KNOWN}(?:$|,| and | under | within | below | with ))"
     parts = re.split(rf"\s*(?:,(?!\d)|\b(?:and|aur|plus|along with|{join})\b)\s*", body)
     terms = []
     for part in parts:
@@ -189,11 +190,13 @@ def combined_order(text):
             continue
         if re.fullmatch(r"(?:veg(?:etarian)?|non[ -]?veg(?:etarian)?|jain|eggetarian)", part):
             continue
-        part = re.sub(r"^(?:also |that |one |a |an |something )+", "", part)
+        part = re.sub(r"^(?:also |that |one |a |an |something (?!with ))+", "", part)
         part = food_scope(part)
         part = strip_bound_exclusion(part)
         part = re.sub(r" (?:please|chahiye|kar do)$", "", part)
-        if part and not re.fullmatch(r"(?:it )?(?:(?:must|should) )?(?:come|arrive|be delivered)|also", part):
+        if terms and " with " in terms[-1] and re.fullmatch(KNOWN, part):
+            terms[-1] += " with " + part
+        elif part and not re.fullmatch(r"(?:it )?(?:(?:must|should) )?(?:come|arrive|be delivered)|also", part):
             terms.append(part)
     if header and len(terms) != number(header[1]):
         return ()

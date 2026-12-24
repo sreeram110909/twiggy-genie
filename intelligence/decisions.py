@@ -356,7 +356,7 @@ def with_cart(t, data):
                 r"\b(?:add|also|more|same as|instead|previous|that one)\b", t.text
             )
             for key in ("max_total", "strict_total", "max_eta_minutes"):
-                if new_order and not t.followup:
+                if new_order and (not t.followup or t.requested_foods):
                     m.limits.pop(key, None)
                 if key in t.delta:
                     m.limits[key] = t.delta[key]
@@ -501,7 +501,9 @@ def combined_menu(t, data, choices):
     for menu in menus.values():
         selected = []
         for index, pattern in enumerate(patterns):
-            if terms[index] in {"dish", "item"} and lines[index][0]:
+            diet, food = lines[index]
+            ingredients = food.split(" with ")[1:]
+            if terms[index] in {"dish", "item", "something", "anything"} and (diet or ingredients):
                 matches = menu
             elif terms[index] == "spicy":
                 matches = [d for d in menu if d["spice_level"] >= 4]
@@ -515,11 +517,9 @@ def combined_menu(t, data, choices):
                 matches = [d for d in menu if sweet(d["name"])]
             else:
                 matches = [d for d in menu if pattern.search(d["name"])]
-            diet, food = lines[index]
             if diet:
                 matches = [d for d in matches if d["veg_type"] == diet]
-            ingredient = food.partition(" with ")[2]
-            if ingredient:
+            for ingredient in ingredients:
                 # A broad allergen label such as dairy cannot prove the presence of cheese.
                 label = ingredient.removesuffix("s").replace(" ", "_")
                 matches = [d for d in matches if label in d["allergens"]
