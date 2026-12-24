@@ -353,6 +353,12 @@ test("review accepts Escape on first display after a slow refresh", async ({ pag
   });
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await page.locator("dialog.review[open]").waitFor();
+  const decline = page.waitForResponse(r => r.url().endsWith("/api/chat")
+    && r.request().method() === "POST" && r.request().postDataJSON().action === "decline");
   await page.keyboard.press("Escape");
+  const response = await decline;
+  expect(response.status()).toBe(200);
+  await response.finished();
+  expect((await (await page.request.get("/api/chat")).json()).conversation.preview).toBeFalsy();
   await expect(page.locator(".message").last()).toContainText("Confirmation declined.");
 });

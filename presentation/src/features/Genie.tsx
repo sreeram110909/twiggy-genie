@@ -239,6 +239,11 @@ function Decision({ g }: { g: Genie }) {
         className="review"
         aria-labelledby="review-title"
         ref={dialog}
+        onKeyDown={(e) => {
+          if (e.key !== "Escape") return;
+          e.preventDefault(); // Suppress the browser's second, native cancel event.
+          if (!e.repeat && !g.busy) act("decline", "No, go back");
+        }}
         onCancel={(e) => {
           e.preventDefault();
           if (!g.busy) act("decline", "No, go back");
