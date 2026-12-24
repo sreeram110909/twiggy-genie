@@ -45,6 +45,7 @@ class Turn:
     read_usual: Callable | None = None
     read_taste: Callable | None = None
     taste: dict | None = None
+    profile_version: int | None = None
     usual_dish: str | None = None
     metrics: list = field(default_factory=list)
     calls: int = 0
@@ -256,9 +257,6 @@ def resolve(state: Flow):
             t.requested_foods = tuple(line.query for line in t.additions)
         # A modifier for one dish must not silently filter every other item.
         return state
-    if re.search(r"\bspicy\b", t.text) and "less spicy" not in t.text and "kam spicy" not in t.text:
-        m.filters.pop("max_spice", None)
-        m.filters["min_spice"] = 4
     if t.problem or not i:
         return state
     m.language = i.language
@@ -285,6 +283,13 @@ def resolve(state: Flow):
                 return state
             t.query = m.options[index]["dish_id"]
             t.intent = i = i.model_copy(update={"quantity": i.quantity if i.quantity is not None else (m.proposal or {}).get("quantity", 1)})
+    if i.intent in {"search", "add"} and (not i.reference or i.reference.startswith("related:")):
+        if re.search(r"\b(?:mild|not spicy)\b", t.text):
+            m.filters.pop("min_spice", None)
+            m.filters["max_spice"] = 2
+        elif re.search(r"\bspicy\b", t.text) and not re.search(r"\b(?:less|kam|not) spicy", t.text):
+            m.filters.pop("max_spice", None)
+            m.filters["min_spice"] = 4
     if match := re.search(DISH, t.text):
         t.query = match[0].upper()
     elif i.query:
@@ -297,6 +302,8 @@ def resolve(state: Flow):
         # Never treat a named restaurant as an unconstrained meal request.
         if re.search(r"\bfrom +[a-z]", t.text):
             t.problem = "Which listed restaurant should I look for?"
+        elif re.search(r"\b(?:sour|tangy|salty|bitter|crispy|crunchy|hot|cold)\b", t.text):
+            t.problem = "I can’t verify that description from the menu. Which dish should I look for?"
         elif re.search(
             r"\b(?:biryanis?|dosas?|rice|curry|rolls?|salad|noodles|pizza|burger|thali|soup|paratha)\b",
             t.text,
@@ -354,6 +361,8 @@ async def execute(state: Flow):
     label = "Withdrawing the confirmation" if "decline_confirmation_id" in t.args else LABELS[name]
     emit(dict(type="tool_started", tool=name, message=label))
     start = monotonic()
+    if name in {"search_restaurants", "get_menu"} and t.read_taste and t.taste is None and not t.choice:
+        t.taste, t.profile_version = await t.read_taste()
     data = await t.call(name, t.args)
     elapsed = round((monotonic() - start) * 1000)
     emit(dict(type="tool_finished", tool=name, status=data["status"], ms=elapsed))
@@ -389,8 +398,6 @@ async def execute(state: Flow):
         emit(dict(type="cart_updated", cart=data["cart"]))
     if data.get("order_id"):
         emit(dict(type="order_changed", order=data))
-    if name == "search_restaurants" and t.read_taste and t.taste is None and not t.choice:
-        t.taste = await t.read_taste()
     t.previous = (name, data)
     return state
 

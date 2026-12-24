@@ -9,7 +9,7 @@ from persistence.models import Address, User
 
 async def ranking_hints(sessions, owner):
     async with sessions() as db:
-        return await db.scalar(select(User.taste).where(User.id == owner))
+        return (await db.execute(select(User.taste, User.profile_version).where(User.id == owner))).one()
 
 
 async def change_preferences(db, owner: UUID, values: dict) -> User:

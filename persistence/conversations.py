@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert
 
-from persistence.models import Conversation
+from persistence.models import Conversation, User
 
 CLAIM_SECONDS = 65
 
@@ -14,13 +14,26 @@ class Conflict(Exception):
     pass
 
 
-def snapshot(row):
+async def snapshot(db, row):
+    context = row.context
+    state = row.state
+    messages = row.recent_messages
+    # Never present an old quote as eligible under a newly saved profile.
+    if context.get("options") and state == "AWAITING_SELECTION":
+        version = await db.scalar(select(User.profile_version).where(User.id == row.user_id))
+        if (context.get("proposal") or {}).get("profile_version") != version:
+            context = dict(context, options=[], decision=None, proposal=None, question=None)
+            state = "IDLE"
+            if messages and messages[-1].get("role") == "assistant":
+                messages = [*messages[:-1], dict(messages[-1], text=(
+                    "Your profile changed. Search again for choices that fit your saved preferences."
+                ))]
     return dict(
-        state=row.state,
+        state=state,
         revision=row.revision,
-        memory=row.context,
+        memory=context,
         confirmation=row.pending_confirmation_id,
-        messages=row.recent_messages,
+        messages=messages,
     )
 
 
@@ -29,11 +42,11 @@ async def read(sessions, owner):
         row = await db.scalar(select(Conversation).where(Conversation.user_id == owner))
         if not row:
             return {}
-        record = snapshot(row)
+        record = await snapshot(db, row)
         if row.context.get("active"):
             age = (await db.scalar(select(func.clock_timestamp()))) - row.updated_at
             if age.total_seconds() >= CLAIM_SECONDS:
-                record["memory"] = dict(row.context, active=None)
+                record["memory"] = dict(record["memory"], active=None)
         return record
 
 
@@ -58,7 +71,7 @@ async def claim(sessions, owner, event: UUID, revision: int):
         row.revision += 1
         row.context = {**row.context, "active": str(event), "events": (events + [str(event)])[-32:]}
         row.updated_at = now
-        return snapshot(row)
+        return await snapshot(db, row)
 
 
 async def save(sessions, owner, event, record, *, finish=False):

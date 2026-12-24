@@ -58,6 +58,8 @@ def public(thread):
         quantity=proposal.get("requested_quantity", proposal.get("quantity")),
         replace_dish_id=proposal.get("replace_dish_id"),
         proposed_limits=proposal.get("limits") if proposal.get("operation") == "revise" else None,
+        alternatives=bool(proposal.get("alternatives")),
+        offer_notice=proposal.get("notice", "") if proposal.get("offered_at") == thread.revision else None,
         filters=m.filters,
         recovery_kind=m.operation.name if m.operation else None,
         revision=thread.revision,

@@ -44,7 +44,8 @@ DISH = r"\bd[0-9]{4}\b"
 
 
 def clean(text):
-    return " ".join(text.casefold().split()).strip(" .!?")
+    normalized = " ".join(text.casefold().split()).strip(" .!?")
+    return re.sub(r"(?<=\d),(?=\d{3}\b)", "", normalized).replace("’", "'")
 
 
 def number(value):
@@ -62,16 +63,30 @@ def simple(intent, query=None, quantity=None, reference=None, preference="none")
     )
 
 
+def food_scope(text):
+    """Remove numeric constraints only for parsing food, after constraints() reads them."""
+    text = re.sub(
+        r"\b(?:(?:delivered|arriving|arrive|ready) )?(?:in|within|under|below|less than|at most) "
+        r"\d+\s*(?:minutes?|mins?|minut)\b", "", text
+    )
+    text = re.sub(rf"\b(?:under|below|within|up to|at most|less than) *{AMOUNT}(?![\d.])", "", text)
+    return text.strip(" ,").removesuffix(" and").rstrip(" ,")
+
+
 def craving(text):
     return re.fullmatch(
-        r"(?:(?:please )?(?:i need|i want|i'd like|show(?: me)?|find(?: me)?|recommend|mujhe) )?"
-        r"(?:something sweet|sweets?|desserts?|a dessert|kuch meetha|something light|something spicy)"
+        r"(?:(?:please )?(?:i need|i want|i'd like|show(?: me)?|find(?: me)?|recommend|mujhe|"
+        r"i(?: am|'m) (?:in the mood for|craving|feeling like)) )?"
+        r"(?:(?:something |some |a )?(?:sweets?|desserts?|light|spicy|mild|meal|lunch|dinner|breakfast)"
+        r"(?: food| meal| dish)?|kuch (?:meetha|spicy))"
         rf"(?: please| dikhao| chahiye)?(?: (?:under|below|within|up to|at most) {AMOUNT})?", text
     )
 
 
 def order_body(text):
     """Separate checkout wording from the food request without removing constraints."""
+    # Only discard a conversational lead-in when it contains no food or restrictions.
+    text = re.sub(r"^(?:(?:i(?: am|[’']m) (?:hungry|starving)|don[’']?t ask(?: me)? anything)[,.! ]+)+", "", text)
     match = re.fullmatch(
         r"(?:(?:can|could|would) you )?(?:please )?(?:order|add|get me|bring me) (.+?)"
         r"((?:[,.]? (?:please|anything is fine|you (?:choose|pick)|pick for me|"
@@ -123,8 +138,6 @@ def strip_bound_exclusion(text):
 
 def combined_order(text):
     """Keep conjunctions intact until every requested item has been checked."""
-    # Only discard a conversational lead-in when it contains no food or restrictions.
-    text = re.sub(r"^(?:(?:i(?: am|[’']m) (?:hungry|starving)|don[’']?t ask(?: me)? anything)[,.! ]+)+", "", text)
     body, _ = order_body(text)
     header = re.match(rf"({NUMBER}) (?:different )?(?:dishes|items)(?: from (?:the )?same restaurant)?[:, ]+", body)
     if header:
@@ -147,17 +160,15 @@ def combined_order(text):
         if re.fullmatch(r"(?:veg(?:etarian)?|non[ -]?veg(?:etarian)?|jain|eggetarian)", part):
             continue
         part = re.sub(r"^(?:also |that |one |a |an |something )+", "", part)
-        part = re.sub(
-            rf"\b(?:under|below|within|up to|at most) *{AMOUNT}(?: (?:minutes?|mins?))?(?= |$)", "", part
-        ).strip()
-        part = re.sub(r"(?:^| )(?:delivered |arriving )?(?:in|within) [0-9]+ (?:mins?|minutes?)$", "", part).strip()
+        part = food_scope(part)
         part = strip_bound_exclusion(part)
         part = re.sub(r" (?:please|chahiye|kar do)$", "", part)
         if part and not re.fullmatch(r"(?:it )?(?:(?:must|should) )?(?:come|arrive|be delivered)|also", part):
             terms.append(part)
     if header and len(terms) != number(header[1]):
         return ()
-    if not header and len(terms) == 2 and terms[-1] in {"spicy", "mild", "light"}:
+    if (not header and len(terms) == 2 and terms[-1] in {"spicy", "mild", "light"}
+            and not re.search(r"\b(?:and|aur|plus) (?:one|a|an|ek) ", body)):
         return ()
     return tuple(terms) if len(terms) >= 2 else ()
 
@@ -167,14 +178,17 @@ def checkout_request(text):
     body, suffix = order_body(text)
     if not body:
         return None
+    body = food_scope(body)
     if re.search(r"\b(?:if|unless|except|instead|without|avoid|confirm|cancel|not|don't|from|or|and)\b", body):
         return None
     # Reuse the same category semantics for browsing and checkout.
-    if craving(body):
+    if craving(body) or re.fullmatch(
+        r"(?:me )?(?:something|anything|whatever|some food)(?: to eat)?", body
+    ):
         return simple("add")
     if suffix.strip(" ,.") in {"", "please"}:
         return None
-    literal = recovery_search(re.sub(r"^(?:something )?(?:spicy |light )?", "", body))
+    literal = recovery_search(re.sub(r"^(?:something )?(?:spicy |light |mild )?", "", body))
     if literal:
         return simple("add", literal.query, literal.quantity)
 
@@ -184,7 +198,7 @@ def deterministic(text):
     text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
     if re.fullmatch(r"(?:under|below|within|up to|at most|budget|limit)\s*" + AMOUNT, text):
         return simple("limits")
-    if craving(text):
+    if craving(food_scope(text)):
         return simple("search")
     if text in {"basket", "cart", "show my basket", "view cart", "show my cart", "what's in my basket", "my cart"}:
         return simple("cart")
@@ -210,7 +224,7 @@ def deterministic(text):
         return simple("track")
     if text in {"cancel", "cancel it", "cancel my order", "cancel order", "cancel the order"}:
         return simple("cancel")
-    if text in {"something nice", "anything", "order something", "something good"}:
+    if text in {"something nice", "anything", "something good"}:
         return simple("clarify")
     if m := re.fullmatch(
         rf"(?:make it |make that |set (?:it )?to |isko |ise )?({NUMBER})(?: portions?| kar do| karna)?",
@@ -434,6 +448,11 @@ def food_query(query):
     return re.sub(r" (?:food|dishes|meal)$", "", query)
 
 
+def light(name):
+    # Culinary cue only. The catalogue contains no nutritional measurements.
+    return bool(re.search(r"salad|khichdi|idli|upma|sprouts|bhel", name, re.I))
+
+
 def candidates(result, filters, query=None, *, alternative_for=None, category=None, fast=False, taste=None, limit=5):
     """Preserve existing MCP rank. Never include blocked menu rows."""
     term = (query or "").strip().casefold()
@@ -468,11 +487,7 @@ def candidates(result, filters, query=None, *, alternative_for=None, category=No
         choices = [d for d in choices if not sweet(d["name"])]
     if category == "light":
         # A culinary suggestion only. There are no calorie labels in v1.
-        choices = [
-            d
-            for d in choices
-            if re.search(r"salad|khichdi|idli|upma|sprouts|bhel", d["name"], re.I)
-        ]
+        choices = [d for d in choices if light(d["name"])]
     if taste:
         # Stable preference ranking only after eligibility. Explicit priorities win below.
         cuisine = {r["restaurant_id"]: r.get("cuisine", "") for r in result["restaurants"]}

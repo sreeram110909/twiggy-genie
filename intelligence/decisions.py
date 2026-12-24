@@ -8,7 +8,7 @@ from business_logic.recommendations import sweet
 
 from .prompts import sanitized
 from .schemas import SearchContext
-from .resolver import BUDGET_QUESTION, candidates, clean, target, tighten
+from .resolver import BUDGET_QUESTION, candidates, clean, light, target, tighten
 from .responses import describe, reason, receipt
 
 YES = {"yes", "yes please", "confirm", "place this order", "confirm this amount", "haan", "haan ji"}
@@ -84,7 +84,10 @@ def offer(t, options, proposal, prefix="", *, alternatives=False):
     t.thread.state = "AWAITING_SELECTION"
     t.m.decision = uuid4()
     t.m.options = options
-    t.m.proposal = proposal
+    t.m.proposal = dict(
+        proposal, alternatives=alternatives, notice=prefix,
+        profile_version=t.profile_version, offered_at=t.thread.revision,
+    )
     listing = "\n".join(
         f"{i}. {proposal['quantity']} × {describe(d)}" for i, d in enumerate(options, 1)
     )
@@ -241,6 +244,9 @@ def selected(t):
             ),
             None,
         )
+    if index is None and p.get("alternatives"):
+        t.answer = "Choose a specific alternative to review it. Nothing was added."
+        return
     if index is None and len(m.options) == 1:
         index = 1
     if not index or index > len(m.options):
@@ -295,6 +301,7 @@ def with_cart(t, data):
         return
     if t.command == "manual":
         m.last_search = None
+        m.filters.clear()
         if t.cart["version"] != t.event.basket_edit.expected_version:
             clear(t)
             t.answer = reason({"status": "stale_cart"})
@@ -326,6 +333,25 @@ def with_cart(t, data):
         return search(t, dict(m.proposal, quantity=intent.quantity, query=m.options[0]["dish_id"]))
     previous = m.question
     clear(t)
+    # Only a fresh food request can replace explicit browsing bounds. MCP
+    # still applies the owner's profile and any limits bound to a cart.
+    fresh = (
+        action in {"search", "add"}
+        and (not intent.reference or intent.reference.startswith("related:"))
+        and (t.requested_foods or t.query or t.delegated or re.search(
+            r"\b(?:sweets?|desserts?|spicy|light|mild|meetha|meal|breakfast|lunch|dinner)\b", t.text))
+    )
+    if fresh:
+        if not items:
+            for key in ("max_total", "strict_total", "max_eta_minutes"):
+                if key in t.delta:
+                    m.limits[key] = t.delta[key]
+        # A prior replacement price or spice filter is not a purchase restriction.
+        m.filters.pop("max_price", None)
+        if t.requested_foods or not re.search(r"\b(?:spicy|mild)\b", t.text):
+            if m.filters.get("min_spice") and re.search(r"\b(?:desserts?|sweets?|meetha)\b", t.text) and not t.requested_foods:
+                t.prefix = "Switched from spicy to sweet for this search."
+            m.filters.clear()
     if t.requested_foods:
         return search(t, dict(operation="add", quantity=1))
     if t.usual_dish:
@@ -409,14 +435,9 @@ def with_cart(t, data):
     category = m.last_search.category if m.last_search and intent.reference in {"previous", "alternatives"} else None
     if re.search(r"\b(?:desserts?|sweets?|meetha)\b", t.text):
         category = "dessert"
-        # A fresh sweet craving replaces a previous spicy browse, never a purchase limit.
-        if (action in {"search", "add"} and not t.query and not t.recovery
-                and not re.search(r"\b(?:spicy|spice|mirchi)\b", t.text)
-                and m.filters.pop("min_spice", None) is not None):
-            t.prefix = "Switched from spicy to sweet for this search."
     elif intent.preference == "light" or re.search(r"\blight\b", t.text):
         category = "light"
-    elif re.search(r"\b(lunch|dinner|breakfast|meal)\b", t.text):
+    elif (t.delegated and not t.query) or re.search(r"\b(lunch|dinner|breakfast|meal)\b", t.text):
         category = "meal"
     if not t.query and not (m.filters or t.delta or category or t.followup):
         ask(t, "What kind of food are you in the mood for?")
@@ -455,6 +476,10 @@ def combined_menu(t, data, choices):
         for index, pattern in enumerate(patterns):
             if terms[index] == "spicy":
                 matches = [d for d in menu if d["spice_level"] >= 4]
+            elif terms[index] == "mild":
+                matches = [d for d in menu if d["spice_level"] <= 2 and not sweet(d["name"])]
+            elif terms[index] == "light":
+                matches = [d for d in menu if light(d["name"])]
             elif terms[index] in {"sweet", "dessert"}:
                 matches = [d for d in menu if sweet(d["name"])]
             else:
