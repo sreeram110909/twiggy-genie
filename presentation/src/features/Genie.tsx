@@ -399,10 +399,10 @@ function Decision({ g }: { g: Genie }) {
                 </button>
               </div>
               <details>
-                <summary>Why this fits</summary>
+                <summary>{t.alternatives ? "Alternative details" : "Why this fits"}</summary>
                 <p>
                   {money(d.unit_price)} each · {d.basket_eta_minutes} min ·
-                  Matches your current limits
+                  {t.alternatives ? "Individual choice only" : "Matches your current limits"}
                 </p>
               </details>
             </div>
@@ -507,7 +507,7 @@ export function Chat({ g }: { g: Genie }) {
       const bubbles = end.current?.parentElement?.querySelectorAll(".bubble");
       bubbles?.[bubbles.length - 1]?.scrollIntoView({ block: "start" });
       end.current?.parentElement
-        ?.querySelector(".option")
+        ?.querySelector(".choice-summary")
         ?.scrollIntoView({ block: "nearest" });
     } else end.current?.scrollIntoView({ block: "end" });
   }, [t.revision, g.pending, g.live.steps.length, !!t.preview]);
@@ -539,12 +539,15 @@ export function Chat({ g }: { g: Genie }) {
               Genie
             </b>
             {record?.trace.issue && <IssueText issue={record.trace.issue} />}
-            {last && t.options.length > 0 && (
-              <div className="choice-summary">
+            {last && t.options.length > 0 && t.offer_notice != null && (
+              <div className="choice-summary flex flex-col gap-2">
                 <h2>
-                  {t.options.length}{" "}
-                  {t.options.length === 1 ? "option" : "options"} for your cart
+                  {t.alternatives
+                    ? "No exact match"
+                    : t.options.length + (t.options.length === 1 ? " option" : " options") + " for your cart"}
                 </h2>
+                {t.offer_notice && <p className="message">{t.offer_notice}</p>}
+                {t.alternatives && <b>Alternatives · Nothing added</b>}
                 <small>
                   {menus[limits.diet]} ·{" "}
                   {limits.strict_total ? "Under" : "Up to"}{" "}
@@ -557,7 +560,7 @@ export function Chat({ g }: { g: Genie }) {
                 </small>
               </div>
             )}
-            {(!last || t.options.length > 0) && m.text.length > 155 ? (
+            {(last && t.options.length > 0 && t.offer_notice != null) || (!last && m.text.length > 155) ? (
               <details>
                 <summary>Full response</summary>
                 <div className="message">{m.text}</div>

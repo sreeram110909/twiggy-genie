@@ -9,6 +9,7 @@ import {
   PreferencesFields,
 } from "./Preferences";
 import type { Genie } from "./useGenie";
+import { money } from "../lib/money";
 import { Credits } from "../components/Brand";
 
 export function Account({ g }: { g: Genie }) {
@@ -184,6 +185,14 @@ export function ProfilePage({ g }: { g: Genie }) {
         }}
       >
         <PreferencesFields profile={g.profile} disabled={pending} />
+        {Object.keys(g.snapshot.conversation.limits).length > 0 && (
+          <small>
+            Current order · {g.snapshot.effective_limits.strict_total ? "Under " : "Up to "}
+            {money(g.snapshot.effective_limits.max_total)}
+            {g.snapshot.effective_limits.max_eta_minutes != null &&
+              " · Within " + g.snapshot.effective_limits.max_eta_minutes + " min"}
+          </small>
+        )}
         <button className="button self-start" disabled={locked}>
           {pending && savingPreferences ? "Saving…" : "Save changes"}
         </button>

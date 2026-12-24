@@ -78,7 +78,7 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
   const { cart: c, conversation: t } = g.snapshot;
   const limits = g.snapshot.effective_limits;
   const hasRequest =
-    Object.keys(t.limits).length > 0 || t.filters.min_spice != null;
+    Object.keys(t.limits).length > 0 || t.filters.min_spice != null || t.filters.max_spice != null;
   const {
     max_total: max,
     strict_total: strict,
@@ -186,7 +186,13 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
               <dd>{menus[limits.diet]}</dd>
               <dt>Exclude</dt>
               <dd>{excluded.map(label).join(", ") || "None selected"}</dd>
-              <dt>Budget</dt>
+              {paise(g.profile.budget) !== paise(max) && (
+                <>
+                  <dt>Profile budget</dt>
+                  <dd>{money(g.profile.budget)}</dd>
+                </>
+              )}
+              <dt>Active limit</dt>
               <dd>
                 {strict ? "Under " : ""}
                 {money(max)}
@@ -197,9 +203,15 @@ export function Basket({ g, close }: { g: Genie; close: () => void }) {
                   <dd>{limits.max_eta_minutes} min</dd>
                 </>
               )}
+              {t.filters.max_spice != null && (
+                <>
+                  <dt>Search spice</dt>
+                  <dd>At most {t.filters.max_spice}/5</dd>
+                </>
+              )}
               {t.filters.min_spice != null && (
                 <>
-                  <dt>Spice</dt>
+                  <dt>Search spice</dt>
                   <dd>At least {t.filters.min_spice}/5</dd>
                 </>
               )}

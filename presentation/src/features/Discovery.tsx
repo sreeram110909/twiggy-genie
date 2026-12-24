@@ -119,12 +119,12 @@ export function Discovery({ g }: { g: Genie }) {
     .map(({ r, d }) => {
       const text = (d.name + " " + r.cuisine).toLowerCase();
       const score =
-        (matches(g.taste.dislikes, text)
+        (matches(g.profile.taste.dislikes, text)
           ? -20
-          : matches(g.taste.likes, text)
+          : matches(g.profile.taste.likes, text)
             ? 20
             : 0) -
-        (g.taste.spice ? Math.abs(d.spice_level - Number(g.taste.spice)) : 0);
+        (g.profile.taste.spice ? Math.abs(d.spice_level - Number(g.profile.taste.spice)) : 0);
       const key = d.name.split(" (")[0];
       const fresh = !seen.has(key);
       seen.add(key);

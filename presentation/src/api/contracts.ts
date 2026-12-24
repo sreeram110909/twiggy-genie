@@ -112,6 +112,8 @@ export type Conversation = {
     | { role: "user"; action: string; revision?: number }
   )[];
   options: Choice[];
+  alternatives: boolean;
+  offer_notice: string | null;
   question: string | null;
   decision_id: string | null;
   decision_kind: string | null;
