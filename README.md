@@ -367,16 +367,22 @@ bundle is unavailable, any individual options are priced separately.
 Selecting an alternative opens review after a new availability check.
 If no suitable alternative exists, Genie leaves the basket unchanged.
 
-A new food request with an empty basket can specify a new price or ETA
-for browsing. Omitted limits carry forward. An active basket retains its
-binding limits. Profile shows the saved budget and the active order limit
-separately. Clearing the optional budget field and saving restores ₹500.
+The sidebar shows the saved profile budget. With an empty basket, a
+new independent order starts from the profile and any limits in the new
+request. Follow-ups keep the previous search limits. A budget given before
+choosing a dish and restrictions on an existing basket still apply.
+Clearing the optional budget field and saving restores ₹500.
 A zero budget stays zero. Evaluator profiles still require a numeric budget.
 
 When no single restaurant can meet a combined request, Genie explains
 why and labels separately priced alternatives. Choose a specific option
 to review it. Try “Order something light within 40 minutes” for a meal
 without naming a dish. Review always comes before purchase.
+
+When asked for a top-rated restaurant, Genie ranks eligible restaurants
+by their catalogue ratings. Menu data lacks course labels, so suggestions
+for mains use savoury dishes. A pair of separate alternatives cannot be
+ordered as a single cross-restaurant basket.
 
 ### Try Genie without a shared password
 
@@ -554,3 +560,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 24 Dec 2026 | Codex | Extended structured interpretation to multiple dishes, added atomic versioned MCP additions, and exercised rollback, concurrency, provider fixtures and automatic review in Chrome. See [multi-dish review](docs/PHASE_7_1.md#atomic-multi-dish-review). |
 | 24 Dec 2026 | Codex | Added bounded conversation context and checked selectable alternatives against MCP. Reproduced offscreen profile feedback with synthetic accounts and verified scroll visibility, persisted values and failure handling in Chrome. [Evidence](docs/PHASE_7_1.md#follow-up-context-alternatives-and-profile-feedback). |
 | 24 Dec 2026 | Codex | Reproduced stale browsing limits and an obscured no-match explanation. Scoped price, ETA and flavour filters, checked stored offer versions, and tested optional budgets and individual alternatives. [Request scope](docs/PHASE_7_1.md#request-scope-and-visible-alternatives). |
+| 24 Dec 2026 | Codex | Removed the duplicate budget row, corrected stale search limits and checked restaurant ranking, basket prices and profile changes in [Phase 7.1](docs/PHASE_7_1.md#profile-budget-and-rated-restaurants). |

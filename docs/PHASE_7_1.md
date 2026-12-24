@@ -724,3 +724,46 @@ across 40 cases, with 8 passes, 30 provider failures, 2 catalogue mismatches
 and zero observed constraint violations. Mean tool count was 1.275, mean
 latency 70.2 ms and p95 168 ms. No provider inference was attempted.
 The live quota checkpoint remains 14/54 attempts with 22 reserved for judges.
+
+### Profile budget and rated restaurants
+
+This supersedes the two-row sidebar described above. Four new regression
+cases failed before the fix. The snapshot dropped outdated offers but
+retained the old numeric search limits. An independent order also inherited
+the old amount if the new message specified only delivery time. MCP then
+correctly applied the stale value supplied by the agent.
+
+- The conversation snapshot retires stale numeric filters along with
+  invalidated choices when the basket is empty. A fresh independent order
+  ends the previous browsing limits. Refinements, saved restrictions,
+  explicit limits before food selection and active cart protections remain.
+  Basket.tsx now shows a single profile budget.
+- The interpreter had included restaurant-ranking and delivery words in
+  the last dish name. The resolver separates ranking from food terms.
+  The agent checks menu eligibility, prices the requested quantities and
+  uses restaurant ratings when requested. MCP validates every actual write.
+  The frontend reads the rating from each offer. Older offers can omit it.
+- The dataset has no main-course label. Genie uses non-dessert items as
+  suggestions and explains this approximation. If one restaurant cannot
+  supply both courses, the individual alternatives require explicit selection.
+
+To reproduce, browse with a low budget, save a higher profile budget,
+then request a main and a dessert from a top-rated restaurant with only
+a time bound. Check the effective budget, ETA, individual ratings, empty
+basket and absence of a purchase. Repeat with a compatible pair under a
+tight price limit. The best eligible pair must stop at review. See
+`tests/test_request_scope.py` and `presentation/tests/web.spec.ts`.
+
+Local verification passed 427 backend checks on disposable PostgreSQL,
+7 frontend unit tests, the browser build and 10 Chrome journeys. The
+consent-on regression uses a controlled provider. Live inference remains
+paused.
+
+Walkthrough question — Why can raising a budget still produce no bundle?
+Price is only one filter. Neither a higher budget nor a perfect rating
+can put dishes from two restaurants into a single-restaurant basket.
+
+Controlled outage rerun over 40 cases matched the earlier strict counts
+of 8 passes, 30 provider failures and 2 catalogue mismatches. It recorded
+zero observed constraint violations and zero inference attempts, with
+1.275 mean tool calls, 71.3 ms mean latency and 167 ms p95.

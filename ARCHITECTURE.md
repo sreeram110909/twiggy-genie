@@ -351,13 +351,19 @@ limits. Failed combinations can offer individual choices with one-portion
 pricing. Stale selections cannot authorize mutations. No schema migration
 or extra inference round trip is needed.
 
-An empty-basket food request can replace the numeric browsing limits
-it explicitly states. Omitted limits, diet and exclusions are retained.
+With an empty basket, an independent order ends the previous browsing
+session's price and ETA filters. Follow-ups retain omitted limits. Explicit
+standalone limits before the first order, diet and exclusions are retained.
 Existing cart restrictions still apply through MCP. A mood or replacement
 price filter belongs to its search. Separate alternatives carry a visible
 explanation and require an explicit choice. The proposal in conversation
 JSON records the profile version before menu discovery. Reads and claims
-discard stale offers when the version changes.
+discard stale offers when the version changes. Empty-basket searches
+also retire their numeric and flavour filters with those offers.
+Restaurant ranking uses the existing MCP rating on eligible menus.
+For a combination, check the total including quantities before choosing
+by restaurant rating, with price as a tie-breaker. The atomic cart tool
+remains responsible for enforcing the final quote.
 
 ### Phase 7.1 multi-item extension
 
