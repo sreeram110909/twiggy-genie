@@ -924,3 +924,9 @@ The first direct key handler still missed the decline request on CI. Capture Esc
 ### Budget-only catalogue requests
 
 “Show me dishes under ₹300” produced a valid strict limit but the generic browse pattern in intelligence/resolver.py accepted “options” only. This unnecessarily required provider interpretation. The exact upstream failure on the original session is unknown. The same read-only route now handles dishes, meals, food and items. intelligence/decisions.py keeps plural meals in the existing meal category. Named dishes and purchase commands remain separate. Three regression cases in tests/test_request_scope.py failed before the change and passed after it. They prohibit provider calls and check the MCP calls, basket totals, and strict versus inclusive limits.
+
+### Timed cravings and refresh
+
+The list parser interpreted an indefinite placeholder with delivery wording as an extra dish. intelligence/resolver.py now normalizes the common spelling variation and moves a time qualifier after the craving before list splitting. The existing strict time check turns “under 45 minutes” into a maximum of 44 whole minutes. A follow-up retains the ₹300 bound. Tests cover strict and inclusive delivery windows.
+
+The server retains action summaries. Previously Genie rendered those internal names as user bubbles when React lost its in-memory history. useGenie now keeps up to four completed input labels per signed-in tab in sessionStorage, matched by session marker and revision. They are display-only. main clears these on sign-out, expiry or unauthorized session. Genie hides unavailable inputs instead of inventing user messages and shows earlier replies directly. Older messages from before this change cannot be reconstructed. With storage blocked, a reload can still lose the inputs. The browser test repeats the budget and timed dessert requests, reloads, then signs out and checks isolation.

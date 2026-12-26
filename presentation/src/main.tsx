@@ -1,3 +1,4 @@
+import { clearRecentInputs } from "./features/useGenie";
 import "./styles/global.css";
 import { Workspace } from "./features/Workspace";
 import { createRoot } from "react-dom/client";
@@ -28,13 +29,17 @@ function App() {
         bindSession(data.session_marker);
         return { ...data, offset: Date.parse(data.server_time) - Date.now() };
       } catch (e) {
-        if (e instanceof ApiError && e.status === 401) return null;
+        if (e instanceof ApiError && e.status === 401) {
+          clearRecentInputs();
+          return null;
+        }
         throw e;
       }
     },
   });
   useEffect(() => {
     function end(event?: Event) {
+      clearRecentInputs();
       bindSession("");
       cache.clear();
       window.location.replace(event?.type === "signed-out" ? "/" : "/?ended");

@@ -47,6 +47,24 @@ function reduce(t: Trace, e: StreamEvent): Trace {
   }
 }
 const empty: Trace = { steps: [], text: "" };
+// Display only. The server owns revisions, constraints and purchase decisions.
+const historyKey = "twiggy.recentInputs";
+export function clearRecentInputs() {
+  try { sessionStorage.removeItem(historyKey); } catch { /* Storage disabled. */ }
+}
+function recentInputs(marker: string) {
+  const turns = new Map<number, RecordTurn>();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(historyKey) || "null");
+    if (saved?.marker === marker && Array.isArray(saved.inputs)) {
+      for (const [revision, input] of saved.inputs.slice(-4)) {
+        if (Number.isInteger(revision) && typeof input === "string")
+          turns.set(revision, { input, trace: empty });
+      }
+    }
+  } catch { /* An unreadable cache must never block chat. */ }
+  return turns;
+}
 export type AccessState = Session & { offset: number };
 export function useGenie(session: AccessState) {
   const client = useQueryClient(),
@@ -57,7 +75,13 @@ export function useGenie(session: AccessState) {
   const [review, setReview] = useState(true);
   const [live, update] = useReducer(reduce, empty),
     [pending, setPending] = useState("");
-  const [history, remember] = useState<Map<number, RecordTurn>>(new Map());
+  const [history, remember] = useState(() => recentInputs(session.session_marker));
+  useEffect(() => {
+    const inputs = Array.from(history, ([revision, turn]) => [revision, turn.input]);
+    try {
+      sessionStorage.setItem(historyKey, JSON.stringify({ marker: session.session_marker, inputs }));
+    } catch { /* Chat still works in memory. */ }
+  }, [history, session.session_marker]);
   const [error, report] = useState(""),
     [draft, setDraft] = useState("");
   const [finishing, finish] = useState(false);

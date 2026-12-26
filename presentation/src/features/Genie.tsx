@@ -540,11 +540,11 @@ export function Chat({ g }: { g: Genie }) {
       {t.messages.map((m, i) => {
         const record = g.history.get(m.revision ?? -1);
         if (m.role === "user")
-          return (
+          return record?.input ? (
             <div className="bubble" key={i}>
-              {record?.input || label(m.action)}
+              {record.input}
             </div>
-          );
+          ) : null;
         const last = i === t.messages.length - 1 && !g.pending;
 
         return (
@@ -575,7 +575,7 @@ export function Chat({ g }: { g: Genie }) {
                 </small>
               </div>
             )}
-            {(last && t.options.length > 0 && t.offer_notice != null) || (!last && m.text.length > 155) ? (
+            {(last && t.options.length > 0 && t.offer_notice != null) ? (
               <details>
                 <summary>Full response</summary>
                 <div className="message">{m.text}</div>

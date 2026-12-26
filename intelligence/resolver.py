@@ -48,6 +48,15 @@ def clean(text):
     normalized = re.sub(r"(?<=\d),(?=\d{3}\b)", "", normalized).replace("’", "'")
     normalized = re.sub(r"\b(?:zyada |jada )?spicy (?:mat (?:dena|banana)|nahi(?: chahiye)?)\b", "mild", normalized)
     normalized = re.sub(r"^i have (?:an? )?(.+?) allerg(?:y|ies)$", r"i am allergic to \1", normalized)
+    normalized = re.sub(r"\bsomet(?:h)?ing\b", "something", normalized)
+    # A time-qualified placeholder followed by a craving is one browse request.
+    # Leave the original number and comparison available to constraints().
+    normalized = re.sub(
+        r"^((?:show|find|list)(?: me)?) (?:something|anything) "
+        r"((?:under|within|below|in|less than) \d+\s*(?:minutes?|mins?))(?: delivery)?"
+        r" (?:and|,)? *(?:something |anything )?([a-z]+(?: dish)?)$",
+        r"\1 something \3 \2", normalized,
+    )
     # Handle spelling variants only in a first-person allergy declaration.
     return re.sub(r"\b((?:i'm|i am) )all[a-z]{1,6}(?:gic|tic) (?:with|to) ", r"\1allergic to ", normalized)
 

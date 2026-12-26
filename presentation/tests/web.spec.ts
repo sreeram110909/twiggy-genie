@@ -362,3 +362,23 @@ test("review accepts Escape on first display after a slow refresh", async ({ pag
   expect((await (await page.request.get("/api/chat")).json()).conversation.preview).toBeFalsy();
   await expect(page.locator(".message").last()).toContainText("Confirmation declined.");
 });
+
+test("budget and delivery refinements survive refresh without action labels", async ({ page }) => {
+  await account(page, true);
+  const requests = ["Show me dishes under ₹300", "show me someting under 45 mins delivery and someting sweet"];
+  for (const text of requests) {
+    const response = page.waitForResponse(r => r.url().endsWith("/api/chat") && r.request().method() === "POST");
+    await send(page, text);
+    await (await response).finished();
+    await expect(page.locator(".bubble").last()).toHaveText(text);
+    await expect(page.getByRole("button", { name: "Send", exact: true })).toBeVisible();
+  }
+  await page.reload();
+  await expect(page.locator(".bubble")).toHaveText(requests);
+  await expect(page.locator(".choice-summary")).toContainText("Within 44 min");
+  await page.getByRole("link", { name: "Profile", exact: true }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.locator(".welcome")).toBeVisible();
+  await account(page, true);
+  await expect(page.locator(".bubble")).toHaveCount(0);
+});

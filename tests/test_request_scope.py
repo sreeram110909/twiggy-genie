@@ -534,3 +534,19 @@ async def test_budget_browse_without_provider(chat, app, message, amount, strict
         total = Decimal(dish["basket_total"])
         assert total < Decimal(amount) if strict else total <= Decimal(amount)
     assert chat.tools() == ["view_cart", "search_restaurants"]
+
+
+@pytest.mark.parametrize("text,eta", [
+    ("show me someting under 45 mins delivery and someting sweet", 44),
+    ("Find me something within 39 minutes and something sweet", 39),
+])
+async def test_timed_craving_after_budget(chat, text, eta):
+    from business_logic.recommendations import sweet
+
+    await chat.send("Show me dishes under ₹300", ai_consent=False)
+    view = await chat.send(text, ai_consent=False)
+    assert view["limits"]["max_eta_minutes"] == eta
+    assert view["options"] and not view["alternatives"] and not view["preview"]
+    assert all(sweet(d["name"]) and d["basket_eta_minutes"] <= eta
+               and Decimal(d["basket_total"]) < 300 for d in view["options"])
+    assert chat.tools() == ["view_cart", "search_restaurants"]
