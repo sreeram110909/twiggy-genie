@@ -266,7 +266,7 @@ def deterministic(text):
     text = re.sub(r"^(?:yes|haan)[, ]+(?:(?:but|lekin) )?", "", text)
     if re.fullmatch(r"(?:under|below|within|up to|at most|budget|limit)\s*" + AMOUNT, text):
         return simple("limits")
-    if re.fullmatch(rf"(?:show|find|list)(?: me)? (?:(?:{NUMBER}) )?(?:veg(?:etarian)? |jain |eggetarian )?options", food_scope(text)):
+    if re.fullmatch(rf"(?:show|find|list)(?: me)? (?:(?:{NUMBER}) )?(?:veg(?:etarian)? |jain |eggetarian )?(?:options|dishes|meals|food|items)", food_scope(text)):
         return simple("search")
     if food_scope(text) != text and re.fullmatch(r"(?:show|find)(?: me)? (?:something|anything)", food_scope(text)):
         return simple("search")

@@ -514,3 +514,23 @@ async def test_unavailable_named_main_never_becomes_a_dessert_order(chat):
     assert view["alternatives"] and not view["preview"]
     assert view["options"] and all("gulab jamun" in o["name"].lower() for o in view["options"])
     assert "item 1" in view["offer_notice"] and chat.tools() == ["view_cart", "search_restaurants"]
+
+
+@pytest.mark.parametrize("message,amount,strict,consent", [
+    ("Show me dishes under ₹300", "300", True, True),
+    ("Find vegetarian dishes below ₹275.50", "275.50", True, False),
+    ("List meals within ₹350", "350", False, True),
+])
+async def test_budget_browse_without_provider(chat, app, message, amount, strict, consent):
+    async def forbidden(*args, **kwargs):
+        pytest.fail("Budget browsing should not require model inference")
+
+    app.state.providers.interpret = forbidden
+    view = await chat.send(message, ai_consent=consent)
+    assert view["limits"]["max_total"] == amount
+    assert view["limits"]["strict_total"] is strict
+    assert view["options"] and not view["preview"]
+    for dish in view["options"]:
+        total = Decimal(dish["basket_total"])
+        assert total < Decimal(amount) if strict else total <= Decimal(amount)
+    assert chat.tools() == ["view_cart", "search_restaurants"]

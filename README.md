@@ -576,3 +576,4 @@ python -m evaluation.run ./twiggy_genie_v1 /tmp/twiggy-outage-new.json --outage
 | 24 Dec 2026 | Codex | Reproduced a phantom third item in live Chrome, fixed list and category parsing and added restaurant pairing regressions in tests/test_request_scope.py. |
 | 24 Dec 2026 | Codex | Reproduced missed Escape during refresh, gated modal opening on readiness and tested the delayed response in Chrome. |
 | 24 Dec 2026 | Codex | Removed personal inference cooldown and countdown while preserving shared request limits and judge reserve. |
+| 26 Dec 2026 | Codex | Fixed budget-only dish discovery and checked strict, inclusive and decimal basket limits without inference. |
